@@ -1,0 +1,46 @@
+import { createContext, useCallback, useContext, useState } from "react";
+import apiClient, { STORAGE_KEY } from "../api/client";
+
+const AuthContext = createContext(null);
+
+function readStoredAuth() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  return raw ? JSON.parse(raw) : null;
+}
+
+export function AuthProvider({ children }) {
+  const [auth, setAuth] = useState(readStoredAuth);
+
+  const login = useCallback(async (email, password) => {
+    const { data } = await apiClient.post("/auth/login", { email, password });
+    const nextAuth = {
+      token: data.token,
+      role: data.role,
+      nom: data.nom,
+      prenom: data.prenom,
+      email: data.email,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAuth));
+    setAuth(nextAuth);
+    return nextAuth;
+  }, []);
+
+  const logout = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    setAuth(null);
+  }, []);
+
+  return (
+    <AuthContext.Provider value={{ auth, login, logout, isAuthenticated: !!auth }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error("useAuth must be used within AuthProvider");
+  }
+  return ctx;
+}

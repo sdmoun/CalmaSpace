@@ -1,0 +1,60 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
+import ProtectedRoute from "./routes/ProtectedRoute";
+import LoginPage from "./pages/LoginPage";
+import DashboardPage from "./pages/DashboardPage";
+import ProfilePage from "./pages/ProfilePage";
+import AccessDeniedPage from "./pages/AccessDeniedPage";
+import SallesPage from "./pages/SallesPage";
+import TarifsPage from "./pages/TarifsPage";
+import SuiviPage from "./pages/SuiviPage";
+import PaiementsPage from "./pages/PaiementsPage";
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/acces-refuse" element={<AccessDeniedPage />} />
+
+        <Route path="/" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/profil" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+
+        <Route
+          path="/salles"
+          element={
+            <ProtectedRoute allowedRoles={["GERANT"]}>
+              <SallesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/tarifs"
+          element={
+            <ProtectedRoute allowedRoles={["GERANT"]}>
+              <TarifsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/suivi"
+          element={
+            <ProtectedRoute allowedRoles={["AGENT_SUIVI", "GERANT"]}>
+              <SuiviPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/paiements"
+          element={
+            <ProtectedRoute allowedRoles={["AGENT_PAIEMENT", "GERANT"]}>
+              <PaiementsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AuthProvider>
+  );
+}
