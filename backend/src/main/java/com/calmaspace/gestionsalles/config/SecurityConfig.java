@@ -1,5 +1,6 @@
 package com.calmaspace.gestionsalles.config;
 
+import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.security.JwtAuthFilter;
 import com.calmaspace.gestionsalles.security.RestAccessDeniedHandler;
 import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
@@ -58,6 +59,7 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/salles/**").hasRole(Role.GERANT.name())
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .accessDeniedHandler(accessDeniedHandler)
