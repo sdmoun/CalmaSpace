@@ -17,7 +17,8 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        User user = userRepository.findByEmail(email)
+        String emailNettoye = email == null ? "" : email.trim();
+        User user = userRepository.findByEmailIgnoreCase(emailNettoye)
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable: " + email));
 
         return org.springframework.security.core.userdetails.User

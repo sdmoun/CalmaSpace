@@ -1,8 +1,13 @@
 package com.calmaspace.gestionsalles.repository;
 
 import com.calmaspace.gestionsalles.model.Salle;
+import com.calmaspace.gestionsalles.model.TypeSalle;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -14,6 +19,38 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
      * Retourne toutes les salles triées par nom par ordre alphabétique croissant.
      */
     List<Salle> findAllByOrderByNomAsc();
+
+    /**
+     * Retourne les salles actives triées par nom.
+     */
+    List<Salle> findByActiveTrueOrderByNomAsc();
+
+    /**
+     * Recherche les salles actives disponibles pour une date, un créneau horaire et une capacité minimale,
+     * avec filtrage optionnel par type de salle.
+     */
+    @Query("""
+            SELECT s FROM Salle s
+            WHERE s.active = true
+              AND s.capacite >= :personnes
+              AND (:type IS NULL OR s.type = :type)
+              AND NOT EXISTS (
+                  SELECT r.id FROM Reservation r
+                  WHERE r.salle = s
+                    AND r.date = :date
+                    AND r.statut <> com.calmaspace.gestionsalles.model.StatutReservation.ANNULEE
+                    AND r.heureDebut < :heureFin
+                    AND r.heureFin > :heureDebut
+              )
+            ORDER BY s.nom ASC
+            """)
+    List<Salle> findSallesDisponibles(
+            @Param("date") LocalDate date,
+            @Param("heureDebut") LocalTime heureDebut,
+            @Param("heureFin") LocalTime heureFin,
+            @Param("personnes") int personnes,
+            @Param("type") TypeSalle type
+    );
 
     /**
      * Vérifie si une salle portant ce nom existe déjà (sans tenir compte de la casse).

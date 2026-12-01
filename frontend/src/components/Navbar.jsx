@@ -2,7 +2,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const ROLE_LINKS = {
-  CLIENT: [{ to: "/profil", label: "Mon profil" }],
+  CLIENT: [
+    { to: "/recherche-salles", label: "Rechercher une salle" },
+    { to: "/profil", label: "Mon profil" },
+  ],
   AGENT_SUIVI: [
     { to: "/suivi", label: "Suivi des reservations" },
     { to: "/profil", label: "Mon profil" },
@@ -12,7 +15,9 @@ const ROLE_LINKS = {
     { to: "/profil", label: "Mon profil" },
   ],
   GERANT: [
+    { to: "/recherche-salles", label: "Rechercher une salle" },
     { to: "/salles", label: "Salles" },
+    { to: "/agents", label: "Agents" },
     { to: "/tarifs", label: "Tarifs" },
     { to: "/suivi", label: "Suivi" },
     { to: "/paiements", label: "Paiements" },
