@@ -5,6 +5,7 @@ import com.calmaspace.gestionsalles.dto.UpdateProfileRequest;
 import com.calmaspace.gestionsalles.exception.EmailAlreadyUsedException;
 import com.calmaspace.gestionsalles.model.User;
 import com.calmaspace.gestionsalles.repository.UserRepository;
+import com.calmaspace.gestionsalles.security.JwtService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 /**
  * Exposes only the authenticated user's own profile (no :id path param),
  * so there is no way to address another client's data (GDS-17 CA4).
@@ -26,10 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProfileController {
 
     private final UserRepository userRepository;
+    private final JwtService jwtService;
 
     @GetMapping
     public ResponseEntity<ProfileResponse> getProfile(Authentication authentication) {
-        return ResponseEntity.ok(toResponse(currentUser(authentication)));
+        return ResponseEntity.ok(toResponse(currentUser(authentication), null));
     }
 
     @PutMapping
@@ -37,19 +41,24 @@ public class ProfileController {
                                                           @Valid @RequestBody UpdateProfileRequest request) {
         User user = currentUser(authentication);
 
-        boolean emailChanged = !user.getEmail().equalsIgnoreCase(request.getEmail());
-        if (emailChanged && userRepository.findByEmail(request.getEmail()).isPresent()) {
+        String newEmail = request.getEmail().toLowerCase();
+        boolean emailChanged = !user.getEmail().equalsIgnoreCase(newEmail);
+        if (emailChanged && userRepository.findByEmail(newEmail).isPresent()) {
             throw new EmailAlreadyUsedException("Cet email est deja utilise.");
         }
 
         user.setNom(request.getNom());
         user.setPrenom(request.getPrenom());
-        user.setEmail(request.getEmail());
+        user.setEmail(newEmail);
         user.setTelephone(request.getTelephone());
         user.setProfilType(request.getProfilType());
         userRepository.save(user);
 
-        return ResponseEntity.ok(toResponse(user));
+        String newToken = emailChanged
+                ? jwtService.generateToken(user.getEmail(), Map.of("role", user.getRole().name()))
+                : null;
+
+        return ResponseEntity.ok(toResponse(user, newToken));
     }
 
     private User currentUser(Authentication authentication) {
@@ -58,9 +67,9 @@ public class ProfileController {
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));
     }
 
-    private ProfileResponse toResponse(User user) {
+    private ProfileResponse toResponse(User user, String token) {
         return new ProfileResponse(
                 user.getId(), user.getNom(), user.getPrenom(), user.getEmail(),
-                user.getTelephone(), user.getProfilType(), user.getRole().name());
+                user.getTelephone(), user.getProfilType(), user.getRole().name(), token);
     }
 }

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
+import { useAuth } from "../context/AuthContext";
 
 export default function ProfilePage() {
+  const { syncProfile } = useAuth();
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState(null);
   const [errors, setErrors] = useState({});
@@ -22,6 +24,12 @@ export default function ProfilePage() {
     setForm({ ...form, [field]: e.target.value });
   };
 
+  const handleCancel = () => {
+    setForm(profile);
+    setErrors({});
+    setMessage("");
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrors({});
@@ -29,6 +37,7 @@ export default function ProfilePage() {
     setSaving(true);
     try {
       const { data } = await apiClient.put("/me", form);
+      syncProfile(data);
       setProfile(data);
       setForm(data);
       setMessage("Profil mis a jour avec succes.");
@@ -89,9 +98,14 @@ export default function ProfilePage() {
               <option value="Premium">Premium</option>
             </select>
           </label>
-          <button type="submit" disabled={saving}>
-            {saving ? "Enregistrement..." : "Enregistrer"}
-          </button>
+          <div className="form-actions">
+            <button type="submit" disabled={saving}>
+              {saving ? "Enregistrement..." : "Enregistrer"}
+            </button>
+            <button type="button" onClick={handleCancel} disabled={saving}>
+              Annuler
+            </button>
+          </div>
         </form>
       </div>
     </>
