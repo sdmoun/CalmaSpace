@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -37,6 +38,9 @@ class ProfileControllerTest {
 
     @MockitoBean
     private UserDetailsServiceImpl userDetailsService;
+
+    @MockitoBean
+    private PasswordEncoder passwordEncoder;
 
     private User buildUser(Long id, String nom, String prenom, String email, String telephone,
                             String profilType, Role role) {
@@ -149,5 +153,57 @@ class ProfileControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    @WithMockUser(username = "client@calmaspace.com")
+    void changePassword_withCorrectCurrentPassword_updatesPassword() throws Exception {
+        User user = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
+        user.setPassword("hashed-old-password");
+        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("ancienMdp123", "hashed-old-password")).thenReturn(true);
+        when(passwordEncoder.encode("nouveauMdp123")).thenReturn("hashed-new-password");
+
+        String body = """
+                {"currentPassword":"ancienMdp123","newPassword":"nouveauMdp123"}
+                """;
+
+        mockMvc.perform(put("/api/me/password").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").exists());
+
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @WithMockUser(username = "client@calmaspace.com")
+    void changePassword_withWrongCurrentPassword_returns400() throws Exception {
+        User user = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
+        user.setPassword("hashed-old-password");
+        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("mauvaisMdp", "hashed-old-password")).thenReturn(false);
+
+        String body = """
+                {"currentPassword":"mauvaisMdp","newPassword":"nouveauMdp123"}
+                """;
+
+        mockMvc.perform(put("/api/me/password").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    @WithMockUser(username = "client@calmaspace.com")
+    void changePassword_withTooShortNewPassword_returns400() throws Exception {
+        String body = """
+                {"currentPassword":"ancienMdp123","newPassword":"court"}
+                """;
+
+        mockMvc.perform(put("/api/me/password").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.newPassword").exists());
     }
 }

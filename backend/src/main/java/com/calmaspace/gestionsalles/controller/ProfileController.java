@@ -1,8 +1,10 @@
 package com.calmaspace.gestionsalles.controller;
 
+import com.calmaspace.gestionsalles.dto.ChangePasswordRequest;
 import com.calmaspace.gestionsalles.dto.ProfileResponse;
 import com.calmaspace.gestionsalles.dto.UpdateProfileRequest;
 import com.calmaspace.gestionsalles.exception.EmailAlreadyUsedException;
+import com.calmaspace.gestionsalles.exception.MotDePasseIncorrectException;
 import com.calmaspace.gestionsalles.model.User;
 import com.calmaspace.gestionsalles.repository.UserRepository;
 import com.calmaspace.gestionsalles.security.JwtService;
@@ -11,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,6 +33,7 @@ public class ProfileController {
 
     private final UserRepository userRepository;
     private final JwtService jwtService;
+    private final PasswordEncoder passwordEncoder;
 
     @GetMapping
     public ResponseEntity<ProfileResponse> getProfile(Authentication authentication) {
@@ -59,6 +63,21 @@ public class ProfileController {
                 : null;
 
         return ResponseEntity.ok(toResponse(user, newToken));
+    }
+
+    @PutMapping("/password")
+    public ResponseEntity<Map<String, String>> changePassword(Authentication authentication,
+                                                                @Valid @RequestBody ChangePasswordRequest request) {
+        User user = currentUser(authentication);
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new MotDePasseIncorrectException("Mot de passe actuel incorrect.");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+
+        return ResponseEntity.ok(Map.of("message", "Mot de passe mis a jour avec succes."));
     }
 
     private User currentUser(Authentication authentication) {

@@ -12,6 +12,15 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmNewPassword: "",
+  });
+  const [passwordErrors, setPasswordErrors] = useState({});
+  const [passwordMessage, setPasswordMessage] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
   useEffect(() => {
     apiClient.get("/me").then(({ data }) => {
       setProfile(data);
@@ -49,6 +58,39 @@ export default function ProfilePage() {
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePasswordChange = (field) => (e) => {
+    setPasswordForm({ ...passwordForm, [field]: e.target.value });
+  };
+
+  const handlePasswordSubmit = async (e) => {
+    e.preventDefault();
+    setPasswordErrors({});
+    setPasswordMessage("");
+
+    if (passwordForm.newPassword !== passwordForm.confirmNewPassword) {
+      setPasswordErrors({ confirmNewPassword: "Les mots de passe ne correspondent pas" });
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await apiClient.put("/me/password", {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmNewPassword: "" });
+      setPasswordMessage("Mot de passe mis a jour avec succes.");
+    } catch (err) {
+      if (err.response?.status === 400 && err.response.data.fields) {
+        setPasswordErrors(err.response.data.fields);
+      } else {
+        setPasswordMessage(err.response?.data?.error || "Erreur lors du changement de mot de passe.");
+      }
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -104,6 +146,43 @@ export default function ProfilePage() {
             </button>
             <button type="button" onClick={handleCancel} disabled={saving}>
               Annuler
+            </button>
+          </div>
+        </form>
+
+        <h2>Changer le mot de passe</h2>
+        {passwordMessage && <p className="info">{passwordMessage}</p>}
+        <form onSubmit={handlePasswordSubmit} className="profile-form">
+          <label>
+            Mot de passe actuel
+            <input
+              type="password"
+              value={passwordForm.currentPassword}
+              onChange={handlePasswordChange("currentPassword")}
+            />
+            {passwordErrors.currentPassword && <span className="error">{passwordErrors.currentPassword}</span>}
+          </label>
+          <label>
+            Nouveau mot de passe
+            <input
+              type="password"
+              value={passwordForm.newPassword}
+              onChange={handlePasswordChange("newPassword")}
+            />
+            {passwordErrors.newPassword && <span className="error">{passwordErrors.newPassword}</span>}
+          </label>
+          <label>
+            Confirmer le nouveau mot de passe
+            <input
+              type="password"
+              value={passwordForm.confirmNewPassword}
+              onChange={handlePasswordChange("confirmNewPassword")}
+            />
+            {passwordErrors.confirmNewPassword && <span className="error">{passwordErrors.confirmNewPassword}</span>}
+          </label>
+          <div className="form-actions">
+            <button type="submit" disabled={changingPassword}>
+              {changingPassword ? "Enregistrement..." : "Changer le mot de passe"}
             </button>
           </div>
         </form>
