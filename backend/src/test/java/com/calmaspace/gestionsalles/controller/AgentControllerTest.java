@@ -113,7 +113,7 @@ class AgentControllerTest {
 
     @Test
     @WithMockUser(roles = "GERANT")
-    void createAgent_emailDejaUtilise_retourne400() throws Exception {
+    void createAgent_emailDejaUtilise_retourne409() throws Exception {
         when(agentService.creerAgent(any(CreateAgentRequest.class)))
                 .thenThrow(new EmailAlreadyUsedException("Cet email est déjà utilisé."));
 
@@ -128,7 +128,7 @@ class AgentControllerTest {
                                   "role": "AGENT_SUIVI"
                                 }
                                 """))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Cet email est déjà utilisé."));
     }
 

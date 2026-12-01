@@ -51,8 +51,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
-            } catch (UsernameNotFoundException ignored) {
-                // Laisse le contexte non authentifié afin que le point d'entrée retourne 401
+            } catch (UsernameNotFoundException e) {
+                // Token valide mais email introuvable (ex. compte renomme depuis) :
+                // on continue sans authentifier, Spring Security renverra 401 plus loin.
             }
         }
 

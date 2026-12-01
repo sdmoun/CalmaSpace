@@ -13,4 +13,5 @@ public class ProfileResponse {
     private String telephone;
     private String profilType;
     private String role;
+    private String token;
 }
