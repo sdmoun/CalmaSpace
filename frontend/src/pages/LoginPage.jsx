@@ -1,26 +1,53 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+
+const ROLE_HOME = {
+  CLIENT: "/recherche-salles",
+  AGENT_SUIVI: "/suivi",
+  AGENT_PAIEMENT: "/paiements",
+  GERANT: "/salles",
+};
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { auth, isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  if (isAuthenticated) {
+    return <Navigate to={ROLE_HOME[auth?.role] || "/"} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    const emailNettoye = email.trim();
+    if (!emailNettoye || !password) {
+      setError("Veuillez saisir votre email et votre mot de passe.");
+      return;
+    }
+
     setLoading(true);
     try {
-      await login(email, password);
-      const redirectTo = location.state?.from?.pathname || "/";
+      const session = await login(emailNettoye, password);
+      const fromPath = location.state?.from?.pathname;
+      const roleTarget = ROLE_HOME[session.role] || "/";
+      const redirectTo =
+        fromPath && fromPath !== "/" && fromPath !== "/login" ? fromPath : roleTarget;
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.error || "Connexion impossible");
+      if (err.response?.status === 401) {
+        setError(err.response?.data?.error || "Email ou mot de passe incorrect");
+      } else if (err.response?.status === 400) {
+        setError("Email ou mot de passe incorrect");
+      } else {
+        setError(err.response?.data?.error || "Connexion impossible");
+      }
     } finally {
       setLoading(false);
     }
@@ -28,10 +55,14 @@ export default function LoginPage() {
 
   return (
     <div className="auth-page">
-      <form onSubmit={handleSubmit} className="auth-form">
+      <form onSubmit={handleSubmit} className="auth-form" noValidate>
         <h1>CalmaSpace</h1>
         <p className="subtitle">Gestion des salles</p>
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
         <label>
           Email
           <input

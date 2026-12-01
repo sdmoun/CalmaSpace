@@ -29,11 +29,11 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        String email = request.getEmail().toLowerCase();
+        String emailNettoye = request.getEmail().trim();
         authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(email, request.getPassword()));
+                new UsernamePasswordAuthenticationToken(emailNettoye, request.getPassword()));
 
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmailIgnoreCase(emailNettoye)
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));
 
         String token = jwtService.generateToken(user.getEmail(), Map.of("role", user.getRole().name()));

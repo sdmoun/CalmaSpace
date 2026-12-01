@@ -4,12 +4,19 @@ import com.calmaspace.gestionsalles.dto.SalleRequest;
 import com.calmaspace.gestionsalles.exception.NomSalleDejaUtiliseException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
 import com.calmaspace.gestionsalles.model.Salle;
+import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Collator;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Service métier dédié à la gestion des salles.
@@ -29,6 +36,60 @@ public class SalleService {
     @Transactional(readOnly = true)
     public List<Salle> listerToutes() {
         return salleRepository.findAllByOrderByNomAsc();
+    }
+
+    /**
+     * Recherche les salles actives disponibles pour une date, un créneau et un nombre de personnes,
+     * avec filtrage optionnel par type de salle et/ou par équipements.
+     */
+    @Transactional(readOnly = true)
+    public List<Salle> rechercherDisponibles(
+            LocalDate date,
+            LocalTime heureDebut,
+            LocalTime heureFin,
+            int personnes,
+            TypeSalle type,
+            List<String> equipements
+    ) {
+        if (date == null || heureDebut == null || heureFin == null) {
+            throw new IllegalArgumentException("La date et le créneau horaire sont obligatoires");
+        }
+        if (!heureDebut.isBefore(heureFin)) {
+            throw new IllegalArgumentException("L'heure de début doit être antérieure à l'heure de fin");
+        }
+        if (personnes < 1) {
+            throw new IllegalArgumentException("Le nombre de personnes doit être supérieur ou égal à 1");
+        }
+
+        List<Salle> candidates = salleRepository.findSallesDisponibles(
+                date, heureDebut, heureFin, personnes, type
+        );
+
+        Set<String> filtresEquipements = normaliserEquipements(equipements);
+        if (filtresEquipements.isEmpty()) {
+            return candidates;
+        }
+
+        return candidates.stream()
+                .filter(salle -> contientTousLesEquipements(salle, filtresEquipements))
+                .toList();
+    }
+
+    /**
+     * Retourne la liste triée des équipements disponibles dans les salles actives.
+     */
+    @Transactional(readOnly = true)
+    public List<String> listerEquipementsDisponibles() {
+        Collator frenchCollator = Collator.getInstance(Locale.FRENCH);
+        frenchCollator.setStrength(Collator.SECONDARY);
+
+        return salleRepository.findByActiveTrueOrderByNomAsc().stream()
+                .flatMap(salle -> salle.getEquipements().stream())
+                .map(String::trim)
+                .filter(eq -> !eq.isEmpty())
+                .distinct()
+                .sorted(frenchCollator)
+                .toList();
     }
 
     /**
@@ -60,5 +121,26 @@ public class SalleService {
         salle.setActive(request.active());
 
         return salleRepository.save(salle);
+    }
+
+    private Set<String> normaliserEquipements(List<String> equipements) {
+        if (equipements == null || equipements.isEmpty()) {
+            return Set.of();
+        }
+        return equipements.stream()
+                .filter(eq -> eq != null && !eq.trim().isEmpty())
+                .map(eq -> eq.trim().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+    }
+
+    private boolean contientTousLesEquipements(Salle salle, Set<String> filtresEquipements) {
+        if (salle.getEquipements() == null || salle.getEquipements().isEmpty()) {
+            return false;
+        }
+        Set<String> equipementsSalle = salle.getEquipements().stream()
+                .filter(eq -> eq != null && !eq.trim().isEmpty())
+                .map(eq -> eq.trim().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        return equipementsSalle.containsAll(filtresEquipements);
     }
 }

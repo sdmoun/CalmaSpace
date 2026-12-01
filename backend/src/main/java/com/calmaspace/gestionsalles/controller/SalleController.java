@@ -3,8 +3,10 @@ package com.calmaspace.gestionsalles.controller;
 import com.calmaspace.gestionsalles.dto.SalleRequest;
 import com.calmaspace.gestionsalles.dto.SalleResponse;
 import com.calmaspace.gestionsalles.model.Salle;
+import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.service.SalleService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,12 +16,15 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
- * Contrôleur REST de gestion des salles, réservé au rôle GERANT.
+ * Contrôleur REST de gestion et de recherche des salles.
  */
 @RestController
 @RequestMapping("/api/salles")
@@ -41,6 +46,37 @@ public class SalleController {
                 .map(SalleResponse::from)
                 .toList();
         return ResponseEntity.ok(salles);
+    }
+
+    /**
+     * Recherche les salles disponibles selon la date, le créneau et le nombre de personnes,
+     * avec filtrage optionnel par type de salle et/ou par équipements.
+     */
+    @GetMapping("/disponibles")
+    @PreAuthorize("hasAnyRole('CLIENT', 'GERANT')")
+    public ResponseEntity<List<SalleResponse>> searchDisponibles(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime heureDebut,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime heureFin,
+            @RequestParam int personnes,
+            @RequestParam(required = false) TypeSalle type,
+            @RequestParam(required = false) List<String> equipements
+    ) {
+        List<SalleResponse> salles = salleService
+                .rechercherDisponibles(date, heureDebut, heureFin, personnes, type, equipements)
+                .stream()
+                .map(SalleResponse::from)
+                .toList();
+        return ResponseEntity.ok(salles);
+    }
+
+    /**
+     * Retourne la liste des équipements distincts disponibles sur les salles actives.
+     */
+    @GetMapping("/equipements")
+    @PreAuthorize("hasAnyRole('CLIENT', 'GERANT')")
+    public ResponseEntity<List<String>> listEquipements() {
+        return ResponseEntity.ok(salleService.listerEquipementsDisponibles());
     }
 
     /**

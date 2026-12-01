@@ -45,15 +45,14 @@ public class ProfileController {
                                                           @Valid @RequestBody UpdateProfileRequest request) {
         User user = currentUser(authentication);
 
-        String newEmail = request.getEmail().toLowerCase();
-        boolean emailChanged = !user.getEmail().equalsIgnoreCase(newEmail);
-        if (emailChanged && userRepository.findByEmail(newEmail).isPresent()) {
+        boolean emailChanged = !user.getEmail().equalsIgnoreCase(request.getEmail().trim());
+        if (emailChanged && userRepository.existsByEmailIgnoreCase(request.getEmail().trim())) {
             throw new EmailAlreadyUsedException("Cet email est deja utilise.");
         }
 
         user.setNom(request.getNom());
         user.setPrenom(request.getPrenom());
-        user.setEmail(newEmail);
+        user.setEmail(request.getEmail().trim());
         user.setTelephone(request.getTelephone());
         user.setProfilType(request.getProfilType());
         userRepository.save(user);
@@ -82,7 +81,7 @@ public class ProfileController {
 
     private User currentUser(Authentication authentication) {
         String email = authentication.getName();
-        return userRepository.findByEmail(email)
+        return userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));
     }
 

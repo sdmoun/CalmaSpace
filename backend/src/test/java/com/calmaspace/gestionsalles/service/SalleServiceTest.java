@@ -3,14 +3,22 @@ package com.calmaspace.gestionsalles.service;
 import com.calmaspace.gestionsalles.dto.SalleRequest;
 import com.calmaspace.gestionsalles.exception.NomSalleDejaUtiliseException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
+import com.calmaspace.gestionsalles.model.Reservation;
+import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.model.Salle;
+import com.calmaspace.gestionsalles.model.StatutReservation;
 import com.calmaspace.gestionsalles.model.TypeSalle;
+import com.calmaspace.gestionsalles.model.User;
+import com.calmaspace.gestionsalles.repository.ReservationRepository;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
+import com.calmaspace.gestionsalles.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 
@@ -29,6 +37,12 @@ class SalleServiceTest {
 
     @Autowired
     private SalleRepository salleRepository;
+
+    @Autowired
+    private ReservationRepository reservationRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Test
     void listerToutes_retourneListeVideQuandAucuneSalleNExiste() {
@@ -168,5 +182,96 @@ class SalleServiceTest {
         assertThatThrownBy(() -> salleService.modifier(999L, requete))
                 .isInstanceOf(SalleIntrouvableException.class)
                 .hasMessage("Salle introuvable");
+    }
+
+    @Test
+    void rechercherDisponibles_combineRechercheEtFiltresTypeEtEquipements() {
+        Salle boxAlpha = new Salle("Box Alpha", TypeSalle.BOX_INDIVIDUEL, 1, Set.of("Écran", "Prise USB-C"));
+        Salle salleMilo = new Salle("Salle Milo", TypeSalle.SALLE_DE_GROUPE, 6, Set.of("Tableau blanc", "Écran TV"));
+        Salle salleHorizon = new Salle("Salle Horizon", TypeSalle.SALLE_DE_REUNION, 10, Set.of("Vidéoprojecteur", "Tableau blanc"));
+        Salle salleOrion = new Salle("Salle Orion", TypeSalle.SALLE_DE_REUNION, 12, Set.of("Visioconférence", "Tableau blanc"));
+        Salle salleZenith = new Salle("Salle Zénith", TypeSalle.SALLE_DE_FORMATION, 20, Set.of("Vidéoprojecteur", "Tableau blanc"));
+        Salle salleArchive = new Salle("Salle Archive", TypeSalle.SALLE_DE_REUNION, 10, Set.of("Vidéoprojecteur"));
+        salleArchive.setActive(false);
+
+        salleRepository.saveAllAndFlush(List.of(
+                boxAlpha, salleMilo, salleHorizon, salleOrion, salleZenith, salleArchive
+        ));
+
+        User client = new User();
+        client.setNom("Dupont");
+        client.setPrenom("Jean");
+        client.setEmail("client-test@calmaspace.com");
+        client.setPassword("secret");
+        client.setRole(Role.CLIENT);
+        client = userRepository.saveAndFlush(client);
+
+        LocalDate date = LocalDate.of(2026, 12, 10);
+        // Salle Horizon réservée sur 09:00 - 11:00 (chevauche 10:00 - 12:00)
+        reservationRepository.saveAndFlush(new Reservation(
+                salleHorizon, client, date, LocalTime.of(9, 0), LocalTime.of(11, 0), 5, StatutReservation.CONFIRMEE
+        ));
+        // Réservation annulée sur Salle Orion : la salle reste libre
+        reservationRepository.saveAndFlush(new Reservation(
+                salleOrion, client, date, LocalTime.of(10, 0), LocalTime.of(12, 0), 6, StatutReservation.ANNULEE
+        ));
+
+        // CA2 + CA3 : sans filtre, retourne les salles actives >= 6 places libres sur 10:00-12:00
+        List<Salle> sansFiltre = salleService.rechercherDisponibles(
+                date, LocalTime.of(10, 0), LocalTime.of(12, 0), 6, null, null
+        );
+        assertThat(sansFiltre)
+                .extracting(Salle::getNom)
+                .containsExactly("Salle Milo", "Salle Orion", "Salle Zénith");
+
+        // CA1 : filtre par type
+        List<Salle> parType = salleService.rechercherDisponibles(
+                date, LocalTime.of(10, 0), LocalTime.of(12, 0), 6, TypeSalle.SALLE_DE_REUNION, null
+        );
+        assertThat(parType)
+                .extracting(Salle::getNom)
+                .containsExactly("Salle Orion");
+
+        // CA1 : filtre par équipement (insensible à la casse)
+        List<Salle> parEquipement = salleService.rechercherDisponibles(
+                date, LocalTime.of(10, 0), LocalTime.of(12, 0), 6, null, List.of("vidéoprojecteur")
+        );
+        assertThat(parEquipement)
+                .extracting(Salle::getNom)
+                .containsExactly("Salle Zénith");
+
+        // CA4 : combinaison type + équipement sans correspondance
+        List<Salle> aucunResultat = salleService.rechercherDisponibles(
+                date, LocalTime.of(10, 0), LocalTime.of(12, 0), 6, TypeSalle.SALLE_DE_REUNION, List.of("Vidéoprojecteur")
+        );
+        assertThat(aucunResultat).isEmpty();
+    }
+
+    @Test
+    void rechercherDisponibles_heureInvalide_leveIllegalArgumentException() {
+        assertThatThrownBy(() -> salleService.rechercherDisponibles(
+                LocalDate.of(2026, 12, 10),
+                LocalTime.of(14, 0),
+                LocalTime.of(12, 0),
+                2,
+                null,
+                null
+        ))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("L'heure de début doit être antérieure à l'heure de fin");
+    }
+
+    @Test
+    void listerEquipementsDisponibles_retourneEquipementsUniquesDesSallesActives() {
+        Salle active1 = new Salle("Box Alpha", TypeSalle.BOX_INDIVIDUEL, 1, Set.of("Écran", "Prise USB-C"));
+        Salle active2 = new Salle("Salle Milo", TypeSalle.SALLE_DE_GROUPE, 4, Set.of("Écran", "Tableau blanc"));
+        Salle inactive = new Salle("Salle Archive", TypeSalle.SALLE_DE_GROUPE, 4, Set.of("Micro"));
+        inactive.setActive(false);
+
+        salleRepository.saveAllAndFlush(List.of(active1, active2, inactive));
+
+        List<String> equipements = salleService.listerEquipementsDisponibles();
+
+        assertThat(equipements).containsExactly("Écran", "Prise USB-C", "Tableau blanc");
     }
 }

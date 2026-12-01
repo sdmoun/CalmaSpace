@@ -60,7 +60,7 @@ class ProfileControllerTest {
     @WithMockUser(username = "client@calmaspace.com")
     void getProfile_withAuthenticatedUser_returnsOwnData() throws Exception {
         User user = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
-        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCase("client@calmaspace.com")).thenReturn(Optional.of(user));
 
         mockMvc.perform(get("/api/me"))
                 .andExpect(status().isOk())
@@ -79,7 +79,7 @@ class ProfileControllerTest {
     @WithMockUser(username = "client@calmaspace.com")
     void updateProfile_withValidData_updatesUser() throws Exception {
         User user = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
-        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCase("client@calmaspace.com")).thenReturn(Optional.of(user));
 
         String body = """
                 {"nom":"Dupont","prenom":"Jeanne","email":"client@calmaspace.com","telephone":"0600000000","profilType":"Premium"}
@@ -125,7 +125,7 @@ class ProfileControllerTest {
     @WithMockUser(username = "client@calmaspace.com")
     void updateProfile_withRoleFieldInBody_doesNotChangeRole() throws Exception {
         User user = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
-        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCase("client@calmaspace.com")).thenReturn(Optional.of(user));
 
         String body = """
                 {"nom":"Dupont","prenom":"Jean","email":"client@calmaspace.com","telephone":"0600000000","profilType":"Standard","role":"GERANT"}
@@ -141,9 +141,8 @@ class ProfileControllerTest {
     @WithMockUser(username = "client@calmaspace.com")
     void updateProfile_withEmailAlreadyUsedByAnotherAccount_returns409() throws Exception {
         User currentUser = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
-        User otherUser = buildUser(2L, "Sioud", "Amna", "gerant@calmaspace.com", null, "Standard", Role.GERANT);
-        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(currentUser));
-        when(userRepository.findByEmail("gerant@calmaspace.com")).thenReturn(Optional.of(otherUser));
+        when(userRepository.findByEmailIgnoreCase("client@calmaspace.com")).thenReturn(Optional.of(currentUser));
+        when(userRepository.existsByEmailIgnoreCase("gerant@calmaspace.com")).thenReturn(true);
 
         String body = """
                 {"nom":"Dupont","prenom":"Jean","email":"gerant@calmaspace.com","telephone":"0600000000","profilType":"Standard"}
@@ -160,7 +159,7 @@ class ProfileControllerTest {
     void changePassword_withCorrectCurrentPassword_updatesPassword() throws Exception {
         User user = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
         user.setPassword("hashed-old-password");
-        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCase("client@calmaspace.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("ancienMdp123", "hashed-old-password")).thenReturn(true);
         when(passwordEncoder.encode("nouveauMdp123")).thenReturn("hashed-new-password");
 
@@ -181,7 +180,7 @@ class ProfileControllerTest {
     void changePassword_withWrongCurrentPassword_returns400() throws Exception {
         User user = buildUser(1L, "Dupont", "Jean", "client@calmaspace.com", "0600000000", "Standard", Role.CLIENT);
         user.setPassword("hashed-old-password");
-        when(userRepository.findByEmail("client@calmaspace.com")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCase("client@calmaspace.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("mauvaisMdp", "hashed-old-password")).thenReturn(false);
 
         String body = """

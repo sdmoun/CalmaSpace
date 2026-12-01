@@ -8,6 +8,7 @@ import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -59,6 +60,9 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/agents/**").hasRole(Role.GERANT.name())
+                        .requestMatchers(HttpMethod.GET, "/api/salles/disponibles", "/api/salles/equipements")
+                                .hasAnyRole(Role.CLIENT.name(), Role.GERANT.name())
                         .requestMatchers("/api/salles/**").hasRole(Role.GERANT.name())
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex

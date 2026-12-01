@@ -7,6 +7,8 @@ import ProfilePage from "./pages/ProfilePage";
 import AccessDeniedPage from "./pages/AccessDeniedPage";
 import SallesPage from "./pages/SallesPage";
 import ModifierSallePage from "./pages/ModifierSallePage";
+import RechercheSallesPage from "./pages/RechercheSallesPage";
+import AgentsPage from "./pages/AgentsPage";
 import TarifsPage from "./pages/TarifsPage";
 import SuiviPage from "./pages/SuiviPage";
 import PaiementsPage from "./pages/PaiementsPage";
@@ -22,6 +24,15 @@ export default function App() {
         <Route path="/profil" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
         <Route
+          path="/recherche-salles"
+          element={
+            <ProtectedRoute allowedRoles={["CLIENT", "GERANT"]}>
+              <RechercheSallesPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
           path="/salles"
           element={
             <ProtectedRoute allowedRoles={["GERANT"]}>
@@ -34,6 +45,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["GERANT"]}>
               <ModifierSallePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/agents"
+          element={
+            <ProtectedRoute allowedRoles={["GERANT"]}>
+              <AgentsPage />
             </ProtectedRoute>
           }
         />
