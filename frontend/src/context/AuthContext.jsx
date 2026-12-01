@@ -4,8 +4,21 @@ import apiClient, { STORAGE_KEY } from "../api/client";
 const AuthContext = createContext(null);
 
 function readStoredAuth() {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  return raw ? JSON.parse(raw) : null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || !parsed?.role) {
+      localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    localStorage.removeItem(STORAGE_KEY);
+    return null;
+  }
 }
 
 export function AuthProvider({ children }) {
@@ -31,7 +44,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ auth, login, logout, isAuthenticated: !!auth }}>
+    <AuthContext.Provider value={{ auth, login, logout, isAuthenticated: Boolean(auth?.token) }}>
       {children}
     </AuthContext.Provider>
   );
