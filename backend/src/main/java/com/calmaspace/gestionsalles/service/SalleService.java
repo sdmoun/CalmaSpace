@@ -102,6 +102,16 @@ public class SalleService {
     }
 
     /**
+     * Récupère une salle active pour sa consultation par un client.
+     * Une salle désactivée est traitée comme inexistante pour ne pas révéler ses détails.
+     */
+    @Transactional(readOnly = true)
+    public Salle trouverDetailsActifs(Long id) {
+        return salleRepository.findByIdAndActiveTrue(id)
+                .orElseThrow(() -> new SalleIntrouvableException("Salle introuvable"));
+    }
+
+    /**
      * Met à jour les caractéristiques d'une salle existante en vérifiant l'unicité du nom.
      */
     @Transactional

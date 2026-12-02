@@ -46,6 +46,12 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", ex.getMessage()));
     }
 
+    @ExceptionHandler(TarifIntrouvableException.class)
+    public ResponseEntity<Map<String, String>> handleTarifIntrouvable(TarifIntrouvableException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", ex.getMessage()));
+    }
+
     @ExceptionHandler(NomSalleDejaUtiliseException.class)
     public ResponseEntity<Map<String, String>> handleNomSalleDejaUtilise(NomSalleDejaUtiliseException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

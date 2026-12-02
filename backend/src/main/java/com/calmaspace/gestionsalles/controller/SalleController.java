@@ -1,10 +1,12 @@
 package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.dto.SalleRequest;
+import com.calmaspace.gestionsalles.dto.SalleDetailsResponse;
 import com.calmaspace.gestionsalles.dto.SalleResponse;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.service.SalleService;
+import com.calmaspace.gestionsalles.service.TarifService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -31,9 +33,11 @@ import java.util.List;
 public class SalleController {
 
     private final SalleService salleService;
+    private final TarifService tarifService;
 
-    public SalleController(SalleService salleService) {
+    public SalleController(SalleService salleService, TarifService tarifService) {
         this.salleService = salleService;
+        this.tarifService = tarifService;
     }
 
     /**
@@ -86,6 +90,18 @@ public class SalleController {
     @PreAuthorize("hasRole('GERANT')")
     public ResponseEntity<SalleResponse> getSalle(@PathVariable Long id) {
         return ResponseEntity.ok(SalleResponse.from(salleService.trouverParId(id)));
+    }
+
+    /**
+     * Retourne les détails d'une salle active consultable par un client.
+     */
+    @GetMapping("/{id}/details")
+    @PreAuthorize("hasRole('CLIENT')")
+    public ResponseEntity<SalleDetailsResponse> getSalleDetails(@PathVariable Long id) {
+        Salle salle = salleService.trouverDetailsActifs(id);
+        return ResponseEntity.ok(SalleDetailsResponse.from(
+                salle, tarifService.trouverParType(salle.getType())
+        ));
     }
 
     /**
