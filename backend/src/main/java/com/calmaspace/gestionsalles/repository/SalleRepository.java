@@ -59,6 +59,16 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
     );
 
     /**
+     * Salles dont le nom normalisé n'a pas encore été calculé (données antérieures à US3.1).
+     */
+    List<Salle> findByNomNormaliseIsNull();
+
+    /**
+     * Vérifie si une salle porte déjà ce nom normalisé (voir {@link Salle#normaliserNom(String)}).
+     */
+    boolean existsByNomNormalise(String nomNormalise);
+
+    /**
      * Vérifie si une salle portant ce nom existe déjà (sans tenir compte de la casse).
      */
     boolean existsByNomIgnoreCase(String nom);
