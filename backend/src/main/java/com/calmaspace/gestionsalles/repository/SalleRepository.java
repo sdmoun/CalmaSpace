@@ -2,9 +2,7 @@ package com.calmaspace.gestionsalles.repository;
 
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -64,9 +62,13 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
      * Charge une salle en posant un verrou pessimiste exclusif (SELECT ... FOR UPDATE) sur sa
      * ligne, afin de sérialiser les créations/modifications de réservation concurrentes sur
      * cette même salle (US5.3 CA3). Les autres salles ne sont pas affectées par ce verrou.
+     *
+     * <p>Requête SQL native (pas de {@code @Lock} JPQL) : Hibernate ajoute automatiquement
+     * "FOR UPDATE OF &lt;alias&gt;" pour {@code @Lock(PESSIMISTIC_WRITE)} sur une requête JPQL,
+     * une syntaxe que MariaDB ne supporte pas (seul MySQL 8+ la supporte). Écrire le SQL à la
+     * main garantit un simple "FOR UPDATE", compatible MySQL et MariaDB, et avec H2 en test.
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s FROM Salle s WHERE s.id = :id")
+    @Query(value = "SELECT * FROM salle WHERE id = :id FOR UPDATE", nativeQuery = true)
     Optional<Salle> findByIdForUpdate(@Param("id") Long id);
 
     /**

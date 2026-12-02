@@ -311,6 +311,16 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.heureFin").value("11:10:00"));
     }
 
+    @Test
+    void getError_sansAuthentification_nestPasRejeteCommeNonAuthentifie() throws Exception {
+        // Defense en profondeur (US5.3) : si un bug cause un 500 non intercepte, Spring Boot
+        // redirige en interne vers /error. Si cette route n'est pas permitAll, la chaine de
+        // securite la rejette comme non authentifiee (401 "Non authentifie"), ce qui deconnecte
+        // a tort le client a la place de laisser remonter la vraie erreur 500.
+        mockMvc.perform(get("/error"))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(401));
+    }
+
     // ----- US5.3 : chevauchement et temps de battement -----
 
     @Test
