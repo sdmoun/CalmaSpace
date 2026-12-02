@@ -105,6 +105,39 @@ class SalleServiceTest {
     }
 
     @Test
+    void trouverDetailsActifs_retourneUneSalleActive() {
+        Salle salle = salleRepository.saveAndFlush(
+                new Salle("Salle Détail", TypeSalle.SALLE_DE_REUNION, 8, Set.of("Écran"))
+        );
+
+        Salle resultat = salleService.trouverDetailsActifs(salle.getId());
+
+        assertThat(resultat.getNom()).isEqualTo("Salle Détail");
+        assertThat(resultat.getType()).isEqualTo(TypeSalle.SALLE_DE_REUNION);
+        assertThat(resultat.getCapacite()).isEqualTo(8);
+        assertThat(resultat.getEquipements()).containsExactly("Écran");
+    }
+
+    @Test
+    void trouverDetailsActifs_salleDesactiveeEstIntrouvable() {
+        Salle salle = new Salle("Salle Fermée", TypeSalle.SALLE_DE_GROUPE, 6, Set.of());
+        salle.setActive(false);
+        salle = salleRepository.saveAndFlush(salle);
+        Long id = salle.getId();
+
+        assertThatThrownBy(() -> salleService.trouverDetailsActifs(id))
+                .isInstanceOf(SalleIntrouvableException.class)
+                .hasMessage("Salle introuvable");
+    }
+
+    @Test
+    void trouverDetailsActifs_salleInexistanteEstIntrouvable() {
+        assertThatThrownBy(() -> salleService.trouverDetailsActifs(999L))
+                .isInstanceOf(SalleIntrouvableException.class)
+                .hasMessage("Salle introuvable");
+    }
+
+    @Test
     void modifier_metAJourChampsAvecNomNettoye() {
         Salle existante = salleRepository.saveAndFlush(
                 new Salle("Box Alpha", TypeSalle.BOX_INDIVIDUEL, 1, Set.of("Écran"))

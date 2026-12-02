@@ -9,6 +9,7 @@ import com.calmaspace.gestionsalles.model.User;
 import com.calmaspace.gestionsalles.repository.ReservationRepository;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
 import com.calmaspace.gestionsalles.repository.UserRepository;
+import com.calmaspace.gestionsalles.service.TarifService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,6 +30,7 @@ public class DataSeeder implements CommandLineRunner {
     private final SalleRepository salleRepository;
     private final ReservationRepository reservationRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TarifService tarifService;
 
     @Override
     public void run(String... args) {
@@ -37,6 +39,7 @@ public class DataSeeder implements CommandLineRunner {
         seedUser("paiement@calmaspace.com", "Bernard", "Marc", Role.AGENT_PAIEMENT);
         seedUser("gerant@calmaspace.com", "Sioud", "Amna", Role.GERANT);
 
+        tarifService.initialiserTarifsDeDemonstrationManquants();
         seedSallesEtReservations(client);
     }
 

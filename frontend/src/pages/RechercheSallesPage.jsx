@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
+import { useAuth } from "../context/AuthContext";
 
 const TYPES_SALLE = [
   { value: "", label: "Tous les types" },
@@ -23,6 +25,7 @@ function getTypeLabel(typeValue) {
 }
 
 export default function RechercheSallesPage() {
+  const { auth } = useAuth();
   const [searchForm, setSearchForm] = useState({
     date: getTodayIso(),
     heureDebut: "09:00",
@@ -368,6 +371,7 @@ export default function RechercheSallesPage() {
                       <th>Type</th>
                       <th>Capacité</th>
                       <th>Équipements</th>
+                      {auth.role === "CLIENT" && <th>Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -391,6 +395,17 @@ export default function RechercheSallesPage() {
                             "Aucun"
                           )}
                         </td>
+                        {auth.role === "CLIENT" && (
+                          <td>
+                            <Link
+                              className="room-details-link"
+                              to={`/salles/${salle.id}/details`}
+                              aria-label={`Voir les détails de ${salle.nom}`}
+                            >
+                              Voir les détails
+                            </Link>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

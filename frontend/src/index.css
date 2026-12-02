@@ -371,6 +371,72 @@ label {
   font-size: 0.8rem;
 }
 
+.room-details-link {
+  display: inline-block;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.room-details-card {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+
+.room-details-card .equipement-badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.room-tariffs {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.room-tariffs h2 {
+  margin-top: 0;
+}
+
+.room-tariffs p {
+  margin: 0.4rem 0;
+}
+
+.tariff-input-label {
+  display: none;
+}
+
+.salles-table input[type="number"] {
+  width: 100%;
+  min-width: 125px;
+}
+
+.room-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+
+.room-details-item {
+  padding: 1rem;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.room-details-item dt {
+  margin-bottom: 0.35rem;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.room-details-item dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .agent-form-section {
   margin-bottom: 1.5rem;
 }

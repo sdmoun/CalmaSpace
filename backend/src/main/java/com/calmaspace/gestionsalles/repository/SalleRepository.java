@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Dépôt Spring Data JPA pour l'accès aux salles.
@@ -24,6 +25,11 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
      * Retourne les salles actives triées par nom.
      */
     List<Salle> findByActiveTrueOrderByNomAsc();
+
+    /**
+     * Retourne une salle uniquement si elle est active.
+     */
+    Optional<Salle> findByIdAndActiveTrue(Long id);
 
     /**
      * Recherche les salles actives disponibles pour une date, un créneau horaire et une capacité minimale,

@@ -2,12 +2,14 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
 import ProfilePage from "./pages/ProfilePage";
 import AccessDeniedPage from "./pages/AccessDeniedPage";
 import SallesPage from "./pages/SallesPage";
 import ModifierSallePage from "./pages/ModifierSallePage";
 import RechercheSallesPage from "./pages/RechercheSallesPage";
+import SalleDetailsPage from "./pages/SalleDetailsPage";
 import AgentsPage from "./pages/AgentsPage";
 import TarifsPage from "./pages/TarifsPage";
 import SuiviPage from "./pages/SuiviPage";
@@ -18,6 +20,7 @@ export default function App() {
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/inscription" element={<RegisterPage />} />
         <Route path="/acces-refuse" element={<AccessDeniedPage />} />
 
         <Route path="/" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
@@ -28,6 +31,15 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["CLIENT", "GERANT"]}>
               <RechercheSallesPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/salles/:id/details"
+          element={
+            <ProtectedRoute allowedRoles={["CLIENT"]}>
+              <SalleDetailsPage />
             </ProtectedRoute>
           }
         />
