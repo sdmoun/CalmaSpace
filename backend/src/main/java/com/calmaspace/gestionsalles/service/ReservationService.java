@@ -16,6 +16,7 @@ import com.calmaspace.gestionsalles.repository.SalleRepository;
 import com.calmaspace.gestionsalles.repository.TarifSalleRepository;
 import com.calmaspace.gestionsalles.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -48,6 +50,9 @@ public class ReservationService {
     private final SalleRepository salleRepository;
     private final TarifSalleRepository tarifSalleRepository;
     private final ReservationValidator reservationValidator;
+
+    @Value("${app.reservation.battement-minutes:15}")
+    private long battementMinutes;
 
     /**
      * Retourne les réservations du client authentifié séparées en « à venir » (tri croissant)
@@ -178,7 +183,7 @@ public class ReservationService {
     ) {
         reservationValidator.validerCreneau(heureDebut, heureFin);
         Salle salle = trouverSalleActive(salleId);
-        verifierDisponibiliteCreneau(salle.getId(), date, heureDebut, heureFin, null);
+        verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, null);
 
         Reservation reservation = new Reservation(
                 salle,
@@ -206,7 +211,7 @@ public class ReservationService {
     ) {
         reservationValidator.validerCreneau(heureDebut, heureFin);
         Salle salle = trouverSalleActive(salleId);
-        verifierDisponibiliteCreneau(salle.getId(), date, heureDebut, heureFin, reservation.getId());
+        verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, reservation.getId());
 
         reservation.setClient(client);
         reservation.setSalle(salle);
@@ -224,8 +229,13 @@ public class ReservationService {
                 .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));
     }
 
+    /**
+     * Verrouille la ligne de la salle (SELECT ... FOR UPDATE) avant de vérifier sa disponibilité :
+     * tant que la transaction courante ne valide ou n'annule pas, aucune autre création/modification
+     * de réservation sur cette même salle ne peut avancer (US5.3 CA3).
+     */
     private Salle trouverSalleActive(Long salleId) {
-        Salle salle = salleRepository.findById(salleId)
+        Salle salle = salleRepository.findByIdForUpdate(salleId)
                 .orElseThrow(() -> new SalleIntrouvableException("Salle introuvable"));
         if (!salle.isActive()) {
             throw new SalleIntrouvableException("Cette salle est désactivée");
@@ -239,15 +249,31 @@ public class ReservationService {
     }
 
     private void verifierDisponibiliteCreneau(
-            Long salleId,
+            Salle salle,
             LocalDate date,
             LocalTime heureDebut,
             LocalTime heureFin,
             Long excludeId
     ) {
-        if (reservationRepository.existsChevauchement(salleId, date, heureDebut, heureFin, excludeId)) {
-            throw new CreneauIndisponibleException("Ce créneau est déjà réservé pour cette salle.");
+        LocalTime heureDebutElargie = ReservationRules.soustraireSansPasserAvantMinuit(heureDebut, battementMinutes);
+        LocalTime heureFinElargie = ReservationRules.ajouterSansDepasserMinuit(heureFin, battementMinutes);
+
+        List<Reservation> conflits = reservationRepository.findConflits(
+                salle.getId(), date, heureDebutElargie, heureFinElargie, excludeId);
+
+        if (!conflits.isEmpty()) {
+            Reservation conflit = conflits.get(0);
+            throw new CreneauIndisponibleException(messageConflit(salle, conflit));
         }
+    }
+
+    private String messageConflit(Salle salle, Reservation conflit) {
+        DateTimeFormatter formatHeure = DateTimeFormatter.ofPattern("HH:mm");
+        LocalTime finDisponibilite = ReservationRules.ajouterSansDepasserMinuit(conflit.getHeureFin(), battementMinutes);
+        return "La salle " + salle.getNom() + " est déjà réservée de "
+                + conflit.getHeureDebut().format(formatHeure) + " à " + conflit.getHeureFin().format(formatHeure)
+                + " (battement de " + battementMinutes + " min inclus : indisponible jusqu'à "
+                + finDisponibilite.format(formatHeure) + ").";
     }
 
     private BigDecimal calculerPrix(Reservation reservation) {
