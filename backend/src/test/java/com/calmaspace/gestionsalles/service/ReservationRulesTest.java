@@ -48,4 +48,40 @@ class ReservationRulesTest {
 
         assertThat(resultat).isFalse();
     }
+
+    @Test
+    void chevauche_presDeMinuit_refuseSansBouclerSurLeLendemain() {
+        // Existante 22:00-23:50, B=15 : sans plafonnement, 23:50+15min bouclerait sur 00:05
+        // et ferait passer 23:55 pour "avant" la limite -> faux négatif. Doit rester refusée.
+        boolean resultat = ReservationRules.chevauche(
+                LocalTime.of(23, 55), LocalTime.of(23, 59),
+                LocalTime.of(22, 0), LocalTime.of(23, 50),
+                15);
+
+        assertThat(resultat).isTrue();
+    }
+
+    @Test
+    void ajouterSansDepasserMinuit_plafonneEnFinDeJournee() {
+        assertThat(ReservationRules.ajouterSansDepasserMinuit(LocalTime.of(23, 50), 15))
+                .isEqualTo(LocalTime.of(23, 59, 59));
+    }
+
+    @Test
+    void ajouterSansDepasserMinuit_passeNormalementSiPasDeDebordement() {
+        assertThat(ReservationRules.ajouterSansDepasserMinuit(LocalTime.of(10, 0), 15))
+                .isEqualTo(LocalTime.of(10, 15));
+    }
+
+    @Test
+    void soustraireSansPasserAvantMinuit_plafonneAMinuit() {
+        assertThat(ReservationRules.soustraireSansPasserAvantMinuit(LocalTime.of(0, 10), 15))
+                .isEqualTo(LocalTime.MIDNIGHT);
+    }
+
+    @Test
+    void soustraireSansPasserAvantMinuit_passeNormalementSiPasDeDebordement() {
+        assertThat(ReservationRules.soustraireSansPasserAvantMinuit(LocalTime.of(10, 0), 15))
+                .isEqualTo(LocalTime.of(9, 45));
+    }
 }

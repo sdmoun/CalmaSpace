@@ -291,6 +291,26 @@ class ReservationControllerTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void modifierReservationClient_decalageDe10MinSurSaPropreReservation_estAcceptee() throws Exception {
+        // La réservation ne doit pas être considérée en conflit avec elle-même (US5.3).
+        Reservation existante = reservationRepository.save(new Reservation(
+                salleA, clientA, LocalDate.now().plusDays(12), LocalTime.of(10, 0), LocalTime.of(11, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String bodyDecale = """
+                {"salleId":%d,"date":"%s","heureDebut":"10:10","heureFin":"11:10","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), LocalDate.now().plusDays(12));
+
+        mockMvc.perform(put("/api/reservations/" + existante.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyDecale))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.heureDebut").value("10:10:00"))
+                .andExpect(jsonPath("$.heureFin").value("11:10:00"));
+    }
+
     // ----- US5.3 : chevauchement et temps de battement -----
 
     @Test
@@ -378,6 +398,26 @@ class ReservationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated());
+    }
+
+    @Test
+    void creerReservationClient_refuseCreneauPresDeMinuitSansBouclerSurLeLendemain() throws Exception {
+        // Existante 22:00-23:50, B=15 : sans le plafonnement de ReservationRules, la requête
+        // BD élargie boucle vers 00:xx et ne détecte pas ce conflit pourtant réel (US5.3).
+        LocalDate dateFuture = LocalDate.now().plusDays(13);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, dateFuture, LocalTime.of(22, 0), LocalTime.of(23, 50),
+                4, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String bodyPresDeMinuit = """
+                {"salleId":%d,"date":"%s","heureDebut":"23:55","heureFin":"23:59","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), dateFuture);
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyPresDeMinuit))
+                .andExpect(status().isConflict());
     }
 
     @Test

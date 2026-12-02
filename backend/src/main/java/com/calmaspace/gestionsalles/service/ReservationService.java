@@ -255,8 +255,8 @@ public class ReservationService {
             LocalTime heureFin,
             Long excludeId
     ) {
-        LocalTime heureDebutElargie = heureDebut.minusMinutes(battementMinutes);
-        LocalTime heureFinElargie = heureFin.plusMinutes(battementMinutes);
+        LocalTime heureDebutElargie = ReservationRules.soustraireSansPasserAvantMinuit(heureDebut, battementMinutes);
+        LocalTime heureFinElargie = ReservationRules.ajouterSansDepasserMinuit(heureFin, battementMinutes);
 
         List<Reservation> conflits = reservationRepository.findConflits(
                 salle.getId(), date, heureDebutElargie, heureFinElargie, excludeId);
@@ -269,7 +269,7 @@ public class ReservationService {
 
     private String messageConflit(Salle salle, Reservation conflit) {
         DateTimeFormatter formatHeure = DateTimeFormatter.ofPattern("HH:mm");
-        LocalTime finDisponibilite = conflit.getHeureFin().plusMinutes(battementMinutes);
+        LocalTime finDisponibilite = ReservationRules.ajouterSansDepasserMinuit(conflit.getHeureFin(), battementMinutes);
         return "La salle " + salle.getNom() + " est déjà réservée de "
                 + conflit.getHeureDebut().format(formatHeure) + " à " + conflit.getHeureFin().format(formatHeure)
                 + " (battement de " + battementMinutes + " min inclus : indisponible jusqu'à "
