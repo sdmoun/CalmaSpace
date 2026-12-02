@@ -2,8 +2,10 @@ import axios from "axios";
 
 export const STORAGE_KEY = "calmaspace_auth";
 
+// Adresse du backend : configurable via VITE_API_URL (fichier frontend/.env.local),
+// par exemple si le port 8081 est déjà utilisé sur la machine. Par défaut : port 8081.
 const apiClient = axios.create({
-  baseURL: "http://localhost:8081/api",
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:8081/api",
 });
 
 apiClient.interceptors.request.use((config) => {
