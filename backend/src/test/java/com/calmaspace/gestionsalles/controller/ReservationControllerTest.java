@@ -29,8 +29,10 @@ import java.time.LocalTime;
 import java.util.Map;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -287,5 +289,112 @@ class ReservationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isConflict());
+    }
+
+    // ----- US5.3 : chevauchement et temps de battement -----
+
+    @Test
+    void creerReservationClient_refuseSiCreneauDansLeBattementEtMessageExplicite() throws Exception {
+        LocalDate dateFuture = LocalDate.now().plusDays(7);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, dateFuture, LocalTime.of(10, 0), LocalTime.of(12, 0),
+                4, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        // Commence 5 min après la fin de l'existante : à l'intérieur du battement de 15 min (CA1/CA2)
+        String bodyDansLeBattement = """
+                {"salleId":%d,"date":"%s","heureDebut":"12:05","heureFin":"13:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), dateFuture);
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyDansLeBattement))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", containsString("Salle Test A")))
+                .andExpect(jsonPath("$.error", containsString("10:00")))
+                .andExpect(jsonPath("$.error", containsString("12:00")))
+                .andExpect(jsonPath("$.error", containsString("12:15")))
+                .andExpect(jsonPath("$.error", not(containsString("Alice"))))
+                .andExpect(jsonPath("$.error", not(containsString("clientA"))));
+
+        // Rien n'a été enregistré en plus de la réservation existante sur cette salle et ce jour
+        long nombreReservationsSalleAJourTeste = reservationRepository.findAll().stream()
+                .filter(r -> r.getSalle().getId().equals(salleA.getId()) && r.getDate().equals(dateFuture))
+                .count();
+        assertThat(nombreReservationsSalleAJourTeste).isEqualTo(1);
+    }
+
+    @Test
+    void creerReservationClient_accepteCreneauQuiCommenceExactementALaFinDuBattement() throws Exception {
+        LocalDate dateFuture = LocalDate.now().plusDays(8);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, dateFuture, LocalTime.of(10, 0), LocalTime.of(12, 0),
+                4, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        // Commence exactement à la fin du battement (12:00 + 15 min) -> acceptée (CA4)
+        String bodyApresBattement = """
+                {"salleId":%d,"date":"%s","heureDebut":"12:15","heureFin":"13:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), dateFuture);
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyApresBattement))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void creerReservationClient_memeCreneauSurAutreSalle_estAcceptee() throws Exception {
+        LocalDate dateFuture = LocalDate.now().plusDays(9);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, dateFuture, LocalTime.of(10, 0), LocalTime.of(12, 0),
+                4, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"12:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                """.formatted(salleB.getId(), dateFuture);
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void creerReservationClient_memeCreneauUnAutreJour_estAcceptee() throws Exception {
+        LocalDate jour1 = LocalDate.now().plusDays(10);
+        LocalDate jour2 = jour1.plusDays(1);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, jour1, LocalTime.of(10, 0), LocalTime.of(12, 0),
+                4, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"12:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                """.formatted(salleA.getId(), jour2);
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void creerReservationClient_memeCreneauQuUneReservationAnnulee_estAcceptee() throws Exception {
+        LocalDate dateFuture = LocalDate.now().plusDays(11);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, dateFuture, LocalTime.of(10, 0), LocalTime.of(12, 0),
+                4, StatutReservation.ANNULEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"12:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                """.formatted(salleA.getId(), dateFuture);
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
     }
 }

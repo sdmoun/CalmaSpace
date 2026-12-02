@@ -62,6 +62,37 @@ describe("ReservationForm", () => {
     );
   });
 
+  it("affiche le message de chevauchement (409) sans réinitialiser le créneau saisi (US5.3 CA1)", async () => {
+    apiClient.post.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          error: "La salle Salle Orion est déjà réservée de 10:00 à 12:00 "
+            + "(battement de 15 min inclus : indisponible jusqu'à 12:15).",
+        },
+      },
+    });
+
+    render(<ReservationForm salleId={6} />);
+
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-15" } });
+    fireEvent.change(screen.getByLabelText("Heure de début"), { target: { value: "10:05" } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "12:00" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    const alerte = await screen.findByRole("alert");
+    expect(alerte).toHaveTextContent(
+      "La salle Salle Orion est déjà réservée de 10:00 à 12:00"
+    );
+    expect(alerte).toHaveTextContent("battement de 15 min");
+
+    // Le client peut corriger son créneau sans tout ressaisir : les champs ne sont pas vidés.
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-12-15");
+    expect(screen.getByLabelText("Heure de début")).toHaveValue("10:05");
+    expect(screen.getByLabelText("Heure de fin")).toHaveValue("12:00");
+  });
+
   it("affiche le récapitulatif complet avec salle, date, créneau, nature et prix après confirmation", async () => {
     apiClient.post.mockResolvedValue({
       data: {

@@ -2,7 +2,9 @@ package com.calmaspace.gestionsalles.repository;
 
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -57,6 +59,15 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
             @Param("personnes") int personnes,
             @Param("type") TypeSalle type
     );
+
+    /**
+     * Charge une salle en posant un verrou pessimiste exclusif (SELECT ... FOR UPDATE) sur sa
+     * ligne, afin de sérialiser les créations/modifications de réservation concurrentes sur
+     * cette même salle (US5.3 CA3). Les autres salles ne sont pas affectées par ce verrou.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Salle s WHERE s.id = :id")
+    Optional<Salle> findByIdForUpdate(@Param("id") Long id);
 
     /**
      * Vérifie si une salle portant ce nom existe déjà (sans tenir compte de la casse).

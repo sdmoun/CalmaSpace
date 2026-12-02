@@ -21,22 +21,25 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     List<Reservation> findByClientIdWithSalle(@Param("clientId") Long clientId);
 
     /**
-     * Vérifie s'il existe déjà une réservation active (non annulée) chevauchant le créneau demandé.
+     * Retourne les réservations actives (non annulées) de la même salle et du même jour qui
+     * chevauchent l'intervalle élargi [heureDebutElargie, heureFinElargie[, c'est-à-dire le
+     * créneau demandé auquel le temps de battement a déjà été ajouté avant et après (US5.3).
      */
     @Query("""
-            SELECT COUNT(r) > 0 FROM Reservation r
+            SELECT r FROM Reservation r
             WHERE r.salle.id = :salleId
               AND r.date = :date
               AND r.statut <> com.calmaspace.gestionsalles.model.StatutReservation.ANNULEE
-              AND r.heureDebut < :heureFin
-              AND r.heureFin > :heureDebut
+              AND r.heureDebut < :heureFinElargie
+              AND r.heureFin > :heureDebutElargie
               AND (:excludeId IS NULL OR r.id <> :excludeId)
+            ORDER BY r.heureDebut
             """)
-    boolean existsChevauchement(
+    List<Reservation> findConflits(
             @Param("salleId") Long salleId,
             @Param("date") LocalDate date,
-            @Param("heureDebut") LocalTime heureDebut,
-            @Param("heureFin") LocalTime heureFin,
+            @Param("heureDebutElargie") LocalTime heureDebutElargie,
+            @Param("heureFinElargie") LocalTime heureFinElargie,
             @Param("excludeId") Long excludeId
     );
 }
