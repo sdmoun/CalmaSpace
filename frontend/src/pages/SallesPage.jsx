@@ -63,7 +63,12 @@ export default function SallesPage() {
           </button>
         </div>
 
-        {successMessage && <p className="info">{successMessage}</p>}
+        {/* role="status" : les lecteurs d'écran annoncent le message de succès */}
+        {successMessage && (
+          <p className="info" role="status">
+            {successMessage}
+          </p>
+        )}
 
         {loading && <p>Chargement des salles...</p>}
 

@@ -112,19 +112,32 @@ export default function AjouterSallePage() {
     setEnvoiEnCours(true);
 
     try {
-      await apiClient.post("/salles", {
+      const { data: salleCreee } = await apiClient.post("/salles", {
         nom: form.nom.trim(),
         type: form.type,
         capacite: Number(form.capacite),
         // On garde l'ordre d'affichage du référentiel, quel que soit l'ordre des clics
         equipements: referentiel.equipements.filter((eq) => form.equipements.includes(eq)),
       });
-      navigate("/salles");
+      // Le message de succès est transmis à la page liste, qui l'affiche (même mécanisme que la modification)
+      navigate("/salles", {
+        state: { successMessage: `Salle « ${salleCreee.nom} » ajoutée avec succès` },
+      });
     } catch (err) {
       const status = err.response?.status;
       const data = err.response?.data;
-      if (status === 400 && data?.fields) {
+
+      if (!err.response) {
+        // Pas de réponse du tout : backend arrêté ou réseau coupé
+        setErreurServeur("Impossible de contacter le serveur. Vérifiez votre connexion puis réessayez.");
+      } else if (status === 400 && data?.fields) {
+        // Erreurs de validation : un message sous chaque champ concerné
         setErreursChamps(data.fields);
+      } else if (status === 409) {
+        // Nom déjà utilisé : c'est le champ Nom qu'il faut corriger
+        setErreursChamps({ nom: data?.error || "Une salle porte déjà ce nom" });
+      } else if (status === 403) {
+        setErreurServeur("Accès refusé : seul le gérant peut ajouter une salle.");
       } else {
         setErreurServeur(data?.error || "Erreur lors de l'ajout de la salle.");
       }
