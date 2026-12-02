@@ -11,14 +11,19 @@ import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.SalleService;
 import com.calmaspace.gestionsalles.service.TarifService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -69,5 +74,47 @@ class SalleCreationControllerTest {
     void referentiel_enTantQueClient_retourne403() throws Exception {
         mockMvc.perform(get("/api/salles/referentiel"))
                 .andExpect(status().isForbidden());
+    }
+
+    // ---------- GDS-71 / CA2 : validation au niveau HTTP ----------
+
+    /**
+     * Chaque ligne : corps JSON envoyé | champ en erreur | message attendu.
+     * Le JSON est écrit "à la main" pour tester ce que Jackson reçoit réellement
+     * (ex : 2.5 ou "abc" pour la capacité).
+     */
+    @ParameterizedTest(name = "[{index}] {1} -> {2}")
+    @CsvSource(delimiter = '|', textBlock = """
+            {"nom":"",       "type":"SALLE_DE_GROUPE", "capacite":4}       | nom         | Le nom de la salle est obligatoire
+            {"nom":"   ",    "type":"SALLE_DE_GROUPE", "capacite":4}       | nom         | Le nom de la salle est obligatoire
+            {"nom":"Salle X",                          "capacite":4}       | type        | Le type de salle est obligatoire
+            {"nom":"Salle X","type":"CUISINE",         "capacite":4}       | type        | Type de salle inconnu : CUISINE
+            {"nom":"Salle X","type":"SALLE_DE_GROUPE"}                     | capacite    | La capacité est obligatoire
+            {"nom":"Salle X","type":"SALLE_DE_GROUPE", "capacite":0}       | capacite    | La capacité doit être un entier strictement positif
+            {"nom":"Salle X","type":"SALLE_DE_GROUPE", "capacite":-1}      | capacite    | La capacité doit être un entier strictement positif
+            {"nom":"Salle X","type":"SALLE_DE_GROUPE", "capacite":2.5}     | capacite    | La capacité doit être un nombre entier
+            {"nom":"Salle X","type":"SALLE_DE_GROUPE", "capacite":"abc"}   | capacite    | La capacité doit être un nombre entier
+            {"nom":"Salle X","type":"SALLE_DE_GROUPE", "capacite":4, "equipements":["Laser"]} | equipements | Équipement inconnu : Laser
+            """)
+    @WithMockUser(roles = "GERANT")
+    void createSalle_champInvalide_retourne400AvecMessageSurLeChamp(String json, String champ, String message)
+            throws Exception {
+        mockMvc.perform(post("/api/salles").contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Validation echouee"))
+                .andExpect(jsonPath("$.fields." + champ).value(message));
+
+        // La donnée invalide n'atteint jamais la couche service
+        verifyNoInteractions(salleService);
+    }
+
+    @Test
+    @WithMockUser(roles = "GERANT")
+    void createSalle_jsonMalForme_retourne400AvecMessageClair() throws Exception {
+        mockMvc.perform(post("/api/salles").contentType(MediaType.APPLICATION_JSON).content("{\"nom\": "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Requête invalide : le corps JSON est mal formé"));
+
+        verifyNoInteractions(salleService);
     }
 }

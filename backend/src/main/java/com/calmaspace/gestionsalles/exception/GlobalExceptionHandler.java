@@ -2,6 +2,7 @@ package com.calmaspace.gestionsalles.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -27,6 +28,25 @@ public class GlobalExceptionHandler {
         body.put("error", "Validation echouee");
         body.put("fields", fields);
         return ResponseEntity.badRequest().body(body);
+    }
+
+    /**
+     * US3.1 : même format de réponse que les erreurs de validation Bean Validation ci-dessus,
+     * pour que le frontend affiche chaque message sous le bon champ.
+     */
+    @ExceptionHandler(SalleInvalideException.class)
+    public ResponseEntity<Map<String, Object>> handleSalleInvalide(SalleInvalideException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "Validation echouee");
+        body.put("fields", ex.getErreurs());
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    /** JSON illisible (syntaxe cassée, liste attendue mais texte reçu...) : 400 au lieu d'une erreur 500. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, String>> handleJsonIllisible(HttpMessageNotReadableException ex) {
+        return ResponseEntity.badRequest()
+                .body(Map.of("error", "Requête invalide : le corps JSON est mal formé"));
     }
 
     @ExceptionHandler(EmailAlreadyUsedException.class)

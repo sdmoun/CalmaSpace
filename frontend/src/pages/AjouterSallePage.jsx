@@ -6,6 +6,42 @@ import Navbar from "../components/Navbar";
 // Valeurs initiales du formulaire. "equipements" contient les libellés cochés.
 const FORMULAIRE_VIDE = { nom: "", type: "", capacite: "", equipements: [] };
 
+const NOM_LONGUEUR_MAX = 100;
+
+/**
+ * Validation côté navigateur (retour immédiat pour le gérant).
+ * Les messages sont identiques à ceux du backend (SalleValidator.java),
+ * qui reste la vraie protection : un appel direct à l'API est validé là-bas.
+ * Renvoie un objet { champ: message } (vide si tout est correct).
+ */
+function validerFormulaire(form) {
+  const erreurs = {};
+
+  const nom = form.nom.trim();
+  if (!nom) {
+    erreurs.nom = "Le nom de la salle est obligatoire";
+  } else if (nom.length > NOM_LONGUEUR_MAX) {
+    erreurs.nom = `Le nom ne doit pas dépasser ${NOM_LONGUEUR_MAX} caractères`;
+  }
+
+  if (!form.type) {
+    erreurs.type = "Le type de salle est obligatoire";
+  }
+
+  // L'input type="number" donne une chaîne ("" si vide ou si le texte n'est pas un nombre)
+  const capaciteTexte = String(form.capacite).trim();
+  const capacite = Number(capaciteTexte);
+  if (capaciteTexte === "") {
+    erreurs.capacite = "La capacité est obligatoire";
+  } else if (!Number.isInteger(capacite)) {
+    erreurs.capacite = "La capacité doit être un nombre entier";
+  } else if (capacite < 1) {
+    erreurs.capacite = "La capacité doit être un entier strictement positif";
+  }
+
+  return erreurs;
+}
+
 /**
  * US3.1 — Formulaire « Ajouter une salle » (réservé au gérant).
  * Les types et équipements possibles viennent du backend (GET /salles/referentiel) :
@@ -64,6 +100,14 @@ export default function AjouterSallePage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErreurServeur("");
+
+    const erreursLocales = validerFormulaire(form);
+    if (Object.keys(erreursLocales).length > 0) {
+      // On affiche les erreurs sans toucher à "form" : les valeurs saisies restent affichées
+      setErreursChamps(erreursLocales);
+      return;
+    }
+
     setErreursChamps({});
     setEnvoiEnCours(true);
 
@@ -127,19 +171,36 @@ export default function AjouterSallePage() {
 
         {/* noValidate : on affiche nos propres messages au lieu des bulles du navigateur */}
         <form onSubmit={handleSubmit} className="profile-form" noValidate>
-          <label>
-            Nom
+          {/*
+            Les messages d'erreur sont placés HORS du <label> : sinon ils feraient partie du nom
+            du champ lu par les lecteurs d'écran. aria-describedby relie le champ à son message.
+          */}
+          <div className="form-field">
+            <label htmlFor="salle-nom">Nom</label>
             <input
+              id="salle-nom"
               type="text"
               value={form.nom}
+              aria-invalid={Boolean(erreursChamps.nom)}
+              aria-describedby={erreursChamps.nom ? "salle-nom-erreur" : undefined}
               onChange={(e) => setForm({ ...form, nom: e.target.value })}
             />
-            {erreursChamps.nom && <span className="error">{erreursChamps.nom}</span>}
-          </label>
+            {erreursChamps.nom && (
+              <span id="salle-nom-erreur" className="error">
+                {erreursChamps.nom}
+              </span>
+            )}
+          </div>
 
-          <label>
-            Type
-            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+          <div className="form-field">
+            <label htmlFor="salle-type">Type</label>
+            <select
+              id="salle-type"
+              value={form.type}
+              aria-invalid={Boolean(erreursChamps.type)}
+              aria-describedby={erreursChamps.type ? "salle-type-erreur" : undefined}
+              onChange={(e) => setForm({ ...form, type: e.target.value })}
+            >
               <option value="">-- Choisir un type --</option>
               {referentiel.types.map((type) => (
                 <option key={type.code} value={type.code}>
@@ -147,20 +208,31 @@ export default function AjouterSallePage() {
                 </option>
               ))}
             </select>
-            {erreursChamps.type && <span className="error">{erreursChamps.type}</span>}
-          </label>
+            {erreursChamps.type && (
+              <span id="salle-type-erreur" className="error">
+                {erreursChamps.type}
+              </span>
+            )}
+          </div>
 
-          <label>
-            Capacité
+          <div className="form-field">
+            <label htmlFor="salle-capacite">Capacité</label>
             <input
+              id="salle-capacite"
               type="number"
               min="1"
               step="1"
               value={form.capacite}
+              aria-invalid={Boolean(erreursChamps.capacite)}
+              aria-describedby={erreursChamps.capacite ? "salle-capacite-erreur" : undefined}
               onChange={(e) => setForm({ ...form, capacite: e.target.value })}
             />
-            {erreursChamps.capacite && <span className="error">{erreursChamps.capacite}</span>}
-          </label>
+            {erreursChamps.capacite && (
+              <span id="salle-capacite-erreur" className="error">
+                {erreursChamps.capacite}
+              </span>
+            )}
+          </div>
 
           <fieldset className="equipements-fieldset">
             <legend>Équipements</legend>

@@ -125,6 +125,66 @@ describe("AjouterSallePage", () => {
     expect(screen.getByRole("checkbox", { name: "Écran" })).not.toBeChecked();
   });
 
+  // ---------- GDS-71 / CA2 : validation côté formulaire ----------
+
+  it("refuse un formulaire vide avec un message par champ obligatoire, sans appeler l'API", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByLabelText("Nom");
+
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
+
+    expect(screen.getByText("Le nom de la salle est obligatoire")).toBeInTheDocument();
+    expect(screen.getByText("Le type de salle est obligatoire")).toBeInTheDocument();
+    expect(screen.getByText("La capacité est obligatoire")).toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it("refuse un nom composé uniquement d'espaces", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByLabelText("Nom");
+
+    await remplirFormulaire(user, { nom: "    " });
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
+
+    expect(screen.getByText("Le nom de la salle est obligatoire")).toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["0", "La capacité doit être un entier strictement positif"],
+    ["-1", "La capacité doit être un entier strictement positif"],
+    ["2.5", "La capacité doit être un nombre entier"],
+  ])("refuse la capacité %s et conserve les valeurs saisies", async (capacite, message) => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByLabelText("Nom");
+
+    await remplirFormulaire(user, { capacite });
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
+
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Nom")).toHaveValue("Salle Nova");
+    expect(screen.getByLabelText("Type")).toHaveValue("SALLE_DE_REUNION");
+    expect(screen.getByLabelText("Capacité")).toHaveValue(Number(capacite));
+    expect(screen.getByRole("checkbox", { name: "Tableau blanc" })).toBeChecked();
+  });
+
+  it("accepte une capacité égale à 1", async () => {
+    const user = userEvent.setup();
+    apiClient.post.mockResolvedValue({ status: 201, data: { id: 3, nom: "Box Solo" } });
+    renderPage();
+    await screen.findByLabelText("Nom");
+
+    await remplirFormulaire(user, { nom: "Box Solo", type: "BOX_INDIVIDUEL", capacite: "1" });
+    await user.click(screen.getByRole("button", { name: "Ajouter" }));
+
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalled());
+    expect(apiClient.post.mock.calls[0][1].capacite).toBe(1);
+  });
+
   it("affiche une erreur si le référentiel ne peut pas être chargé", async () => {
     apiClient.get.mockRejectedValue({ response: { status: 500 } });
     renderPage();

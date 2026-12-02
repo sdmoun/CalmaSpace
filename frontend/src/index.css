@@ -257,6 +257,13 @@ label {
   gap: 0.5rem;
 }
 
+/* US3.1 : champ (label + saisie + message d'erreur) dont le message est hors du label */
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
 /* US3.1 : groupe de cases à cocher des équipements */
 .equipements-fieldset {
   display: grid;

@@ -1,5 +1,6 @@
 package com.calmaspace.gestionsalles.controller;
 
+import com.calmaspace.gestionsalles.dto.CreerSalleRequest;
 import com.calmaspace.gestionsalles.dto.ReferentielSalleResponse;
 import com.calmaspace.gestionsalles.dto.SalleRequest;
 import com.calmaspace.gestionsalles.dto.SalleDetailsResponse;
@@ -7,6 +8,7 @@ import com.calmaspace.gestionsalles.dto.SalleResponse;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.service.SalleService;
+import com.calmaspace.gestionsalles.service.SalleValidator;
 import com.calmaspace.gestionsalles.service.TarifService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -125,9 +127,14 @@ public class SalleController {
         return ResponseEntity.ok(SalleResponse.from(salleModifiee));
     }
 
+    /**
+     * US3.1 : ajout d'une salle par le gérant.
+     * La validation a lieu ICI, avant le service : une donnée invalide n'atteint jamais la base.
+     */
     @PostMapping
     @PreAuthorize("hasRole('GERANT')")
-    public ResponseEntity<Void> createSalle() {
+    public ResponseEntity<Void> createSalle(@RequestBody CreerSalleRequest request) {
+        SalleValidator.valider(request);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 }
