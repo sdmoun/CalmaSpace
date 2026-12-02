@@ -58,7 +58,7 @@ export default function SallesPage() {
       <div className="page page-wide">
         <div className="salles-header">
           <h1>Gestion des salles</h1>
-          <button type="button" disabled title="Fonctionnalité disponible prochainement">
+          <button type="button" onClick={() => navigate("/salles/nouvelle")}>
             Ajouter une salle
           </button>
         </div>
