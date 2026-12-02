@@ -14,6 +14,7 @@ import AgentsPage from "./pages/AgentsPage";
 import TarifsPage from "./pages/TarifsPage";
 import SuiviPage from "./pages/SuiviPage";
 import PaiementsPage from "./pages/PaiementsPage";
+import MesReservationsPage from "./pages/MesReservationsPage";
 
 export default function App() {
   return (
@@ -40,6 +41,15 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["CLIENT"]}>
               <SalleDetailsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/mes-reservations"
+          element={
+            <ProtectedRoute allowedRoles={["CLIENT"]}>
+              <MesReservationsPage />
             </ProtectedRoute>
           }
         />

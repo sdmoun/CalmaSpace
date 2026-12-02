@@ -11,6 +11,7 @@ import com.calmaspace.gestionsalles.security.RestAccessDeniedHandler;
 import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
 import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.AgentService;
+import com.calmaspace.gestionsalles.service.ReservationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -46,6 +47,9 @@ class AgentControllerTest {
 
     @MockitoBean
     private AgentService agentService;
+
+    @MockitoBean
+    private ReservationService reservationService;
 
     @MockitoBean
     private JwtService jwtService;

@@ -1,0 +1,282 @@
+package com.calmaspace.gestionsalles.service;
+
+import com.calmaspace.gestionsalles.dto.AgentReservationRequest;
+import com.calmaspace.gestionsalles.dto.ClientReservationItemResponse;
+import com.calmaspace.gestionsalles.dto.ClientReservationsResponse;
+import com.calmaspace.gestionsalles.dto.ReservationRequest;
+import com.calmaspace.gestionsalles.exception.CreneauIndisponibleException;
+import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
+import com.calmaspace.gestionsalles.model.NatureReservation;
+import com.calmaspace.gestionsalles.model.Reservation;
+import com.calmaspace.gestionsalles.model.Salle;
+import com.calmaspace.gestionsalles.model.StatutReservation;
+import com.calmaspace.gestionsalles.model.User;
+import com.calmaspace.gestionsalles.repository.ReservationRepository;
+import com.calmaspace.gestionsalles.repository.SalleRepository;
+import com.calmaspace.gestionsalles.repository.TarifSalleRepository;
+import com.calmaspace.gestionsalles.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Service métier pour la gestion des réservations (US5.5 & US5.6).
+ */
+@Service
+@RequiredArgsConstructor
+public class ReservationService {
+
+    private static final Comparator<Reservation> COMPARATEUR_CHRONOLOGIQUE =
+            Comparator.comparing(Reservation::getDate)
+                    .thenComparing(Reservation::getHeureDebut)
+                    .thenComparing(Reservation::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+
+    private final ReservationRepository reservationRepository;
+    private final UserRepository userRepository;
+    private final SalleRepository salleRepository;
+    private final TarifSalleRepository tarifSalleRepository;
+    private final ReservationValidator reservationValidator;
+
+    /**
+     * Retourne les réservations du client authentifié séparées en « à venir » (tri croissant)
+     * et « passées » (tri décroissant).
+     */
+    @Transactional(readOnly = true)
+    public ClientReservationsResponse getMesReservations(String userEmail) {
+        return getMesReservations(userEmail, LocalDateTime.now());
+    }
+
+    @Transactional(readOnly = true)
+    public ClientReservationsResponse getMesReservations(String userEmail, LocalDateTime maintenant) {
+        User client = trouverUtilisateurParEmail(userEmail);
+        List<Reservation> reservations = reservationRepository.findByClientIdWithSalle(client.getId());
+
+        List<Reservation> aVenir = new ArrayList<>();
+        List<Reservation> passees = new ArrayList<>();
+
+        for (Reservation reservation : reservations) {
+            // Une réservation est considérée passée uniquement lorsque son créneau de fin est dépassé
+            LocalDateTime finReservation = LocalDateTime.of(reservation.getDate(), reservation.getHeureFin());
+            if (finReservation.isBefore(maintenant)) {
+                passees.add(reservation);
+            } else {
+                aVenir.add(reservation);
+            }
+        }
+
+        aVenir.sort(COMPARATEUR_CHRONOLOGIQUE);
+        passees.sort(COMPARATEUR_CHRONOLOGIQUE.reversed());
+
+        return new ClientReservationsResponse(
+                aVenir.stream().map(this::toItemResponse).toList(),
+                passees.stream().map(this::toItemResponse).toList()
+        );
+    }
+
+    /**
+     * Crée une réservation pour le client authentifié après validation du créneau.
+     */
+    @Transactional
+    public ClientReservationItemResponse creerReservationClient(String clientEmail, ReservationRequest request) {
+        User client = trouverUtilisateurParEmail(clientEmail);
+        return creerReservation(
+                client,
+                request.salleId(),
+                request.date(),
+                request.heureDebut(),
+                request.heureFin(),
+                request.nombrePersonnes(),
+                request.nature()
+        );
+    }
+
+    /**
+     * Modifie une réservation appartenant au client authentifié après validation du créneau.
+     */
+    @Transactional
+    public ClientReservationItemResponse modifierReservationClient(
+            Long reservationId,
+            String clientEmail,
+            ReservationRequest request
+    ) {
+        User client = trouverUtilisateurParEmail(clientEmail);
+        Reservation reservation = trouverReservation(reservationId);
+        if (!reservation.getClient().getId().equals(client.getId())) {
+            throw new AccessDeniedException("Vous ne pouvez pas modifier la réservation d'un autre client.");
+        }
+        return modifierReservation(
+                reservation,
+                client,
+                request.salleId(),
+                request.date(),
+                request.heureDebut(),
+                request.heureFin(),
+                request.nombrePersonnes(),
+                request.nature()
+        );
+    }
+
+    /**
+     * Crée une réservation saisie par un agent de suivi (CA3 : même validation métier).
+     */
+    @Transactional
+    public ClientReservationItemResponse creerReservationParAgent(AgentReservationRequest request) {
+        User client = trouverUtilisateurParEmail(request.clientEmail().trim());
+        return creerReservation(
+                client,
+                request.salleId(),
+                request.date(),
+                request.heureDebut(),
+                request.heureFin(),
+                request.nombrePersonnes(),
+                request.nature()
+        );
+    }
+
+    /**
+     * Modifie une réservation via l'agent de suivi (CA3 : même validation métier).
+     */
+    @Transactional
+    public ClientReservationItemResponse modifierReservationParAgent(
+            Long reservationId,
+            AgentReservationRequest request
+    ) {
+        User client = trouverUtilisateurParEmail(request.clientEmail().trim());
+        Reservation reservation = trouverReservation(reservationId);
+        return modifierReservation(
+                reservation,
+                client,
+                request.salleId(),
+                request.date(),
+                request.heureDebut(),
+                request.heureFin(),
+                request.nombrePersonnes(),
+                request.nature()
+        );
+    }
+
+    private ClientReservationItemResponse creerReservation(
+            User client,
+            Long salleId,
+            LocalDate date,
+            LocalTime heureDebut,
+            LocalTime heureFin,
+            int nombrePersonnes,
+            NatureReservation nature
+    ) {
+        reservationValidator.validerCreneau(heureDebut, heureFin);
+        Salle salle = trouverSalleActive(salleId);
+        verifierDisponibiliteCreneau(salle.getId(), date, heureDebut, heureFin, null);
+
+        Reservation reservation = new Reservation(
+                salle,
+                client,
+                date,
+                heureDebut,
+                heureFin,
+                nombrePersonnes,
+                StatutReservation.CONFIRMEE,
+                nature,
+                false
+        );
+        return toItemResponse(reservationRepository.save(reservation));
+    }
+
+    private ClientReservationItemResponse modifierReservation(
+            Reservation reservation,
+            User client,
+            Long salleId,
+            LocalDate date,
+            LocalTime heureDebut,
+            LocalTime heureFin,
+            int nombrePersonnes,
+            NatureReservation nature
+    ) {
+        reservationValidator.validerCreneau(heureDebut, heureFin);
+        Salle salle = trouverSalleActive(salleId);
+        verifierDisponibiliteCreneau(salle.getId(), date, heureDebut, heureFin, reservation.getId());
+
+        reservation.setClient(client);
+        reservation.setSalle(salle);
+        reservation.setDate(date);
+        reservation.setHeureDebut(heureDebut);
+        reservation.setHeureFin(heureFin);
+        reservation.setNombrePersonnes(nombrePersonnes);
+        reservation.setNature(nature);
+
+        return toItemResponse(reservationRepository.save(reservation));
+    }
+
+    private User trouverUtilisateurParEmail(String email) {
+        return userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new UsernameNotFoundException("Utilisateur introuvable"));
+    }
+
+    private Salle trouverSalleActive(Long salleId) {
+        Salle salle = salleRepository.findById(salleId)
+                .orElseThrow(() -> new SalleIntrouvableException("Salle introuvable"));
+        if (!salle.isActive()) {
+            throw new SalleIntrouvableException("Cette salle est désactivée");
+        }
+        return salle;
+    }
+
+    private Reservation trouverReservation(Long reservationId) {
+        return reservationRepository.findById(reservationId)
+                .orElseThrow(() -> new IllegalArgumentException("Réservation introuvable"));
+    }
+
+    private void verifierDisponibiliteCreneau(
+            Long salleId,
+            LocalDate date,
+            LocalTime heureDebut,
+            LocalTime heureFin,
+            Long excludeId
+    ) {
+        if (reservationRepository.existsChevauchement(salleId, date, heureDebut, heureFin, excludeId)) {
+            throw new CreneauIndisponibleException("Ce créneau est déjà réservé pour cette salle.");
+        }
+    }
+
+    private BigDecimal calculerPrix(Reservation reservation) {
+        long minutes = Duration.between(reservation.getHeureDebut(), reservation.getHeureFin()).toMinutes();
+        if (minutes <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType())
+                .map(tarif -> tarif.getTarifHoraire()
+                        .multiply(BigDecimal.valueOf(minutes))
+                        .divide(BigDecimal.valueOf(60), 3, RoundingMode.HALF_UP))
+                .orElse(BigDecimal.ZERO);
+    }
+
+    private ClientReservationItemResponse toItemResponse(Reservation reservation) {
+        NatureReservation nature = reservation.getNature() != null
+                ? reservation.getNature()
+                : NatureReservation.REVISION_PERSONNELLE;
+        return new ClientReservationItemResponse(
+                reservation.getId(),
+                reservation.getSalle().getId(),
+                reservation.getSalle().getNom(),
+                reservation.getDate(),
+                reservation.getHeureDebut(),
+                reservation.getHeureFin(),
+                nature.name(),
+                nature.getLibelle(),
+                reservation.isPayee(),
+                calculerPrix(reservation)
+        );
+    }
+}
