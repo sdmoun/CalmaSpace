@@ -102,6 +102,47 @@ class TarifControllerTest {
     }
 
     @Test
+    @WithMockUser(roles = "CLIENT")
+    void listTarifs_clientNePeutPasConsulter() throws Exception {
+        mockMvc.perform(get("/api/tarifs"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "AGENT_SUIVI")
+    void listTarifs_agentSuiviNePeutPasConsulter() throws Exception {
+        mockMvc.perform(get("/api/tarifs"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "AGENT_PAIEMENT")
+    void listTarifs_agentPaiementPeutConsulterEnLectureSeule() throws Exception {
+        when(tarifService.listerTarifs()).thenReturn(List.of(new TarifResponse(
+                TypeSalle.SALLE_DE_REUNION,
+                "Salle de réunion",
+                new BigDecimal("30.000"),
+                new BigDecimal("180.000"),
+                "TND"
+        )));
+
+        mockMvc.perform(get("/api/tarifs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].typeSalle").value("SALLE_DE_REUNION"));
+    }
+
+    @Test
+    @WithMockUser(roles = "AGENT_PAIEMENT")
+    void modifierTarif_agentPaiementNePeutPasChangerLesPrix() throws Exception {
+        mockMvc.perform(put("/api/tarifs/BOX_INDIVIDUEL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tarifHoraire":12,"tarifJournalier":60}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     @WithMockUser(roles = "GERANT")
     void modifierTarif_montantNegatifEstRefuse() throws Exception {
         mockMvc.perform(put("/api/tarifs/BOX_INDIVIDUEL")

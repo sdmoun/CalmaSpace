@@ -60,4 +60,24 @@ describe("TarifsPage", () => {
     });
     expect(await screen.findByRole("status")).toHaveTextContent("Tarifs enregistrés pour Box individuel.");
   });
+
+  it("affiche les tarifs en lecture seule pour l'agent de paiement, sans bouton d'edition", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      token: "jwt-de-test",
+      role: "AGENT_PAIEMENT",
+      nom: "Ben Ali",
+      prenom: "Sami",
+      email: "paiement@calmaspace.com",
+    }));
+
+    render(
+      <MemoryRouter>
+        <AuthProvider><TarifsPage /></AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Box individuel")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton", { name: "Tarif horaire - Box individuel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enregistrer" })).not.toBeInTheDocument();
+  });
 });

@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
+import { useAuth } from "../context/AuthContext";
 
 export default function TarifsPage() {
+  const { auth } = useAuth();
+  const canEdit = auth.role === "GERANT";
   const [tarifs, setTarifs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingType, setSavingType] = useState("");
@@ -52,11 +55,15 @@ export default function TarifsPage() {
       <main className="page page-wide">
         <h1>Tarification</h1>
         <p className="subtitle">
-          Configurez les tarifs en dinars tunisiens (DT). Ils sont appliqués à toutes les salles du même type.
+          {canEdit
+            ? "Configurez les tarifs en dinars tunisiens (DT). Ils sont appliqués à toutes les salles du même type."
+            : "Tarifs en dinars tunisiens (DT), applicables à toutes les salles du même type."}
         </p>
-        <p className="info" role="note">
-          Les premiers montants sont des valeurs de démonstration. Vous pouvez les modifier selon les tarifs réels du centre.
-        </p>
+        {canEdit && (
+          <p className="info" role="note">
+            Les premiers montants sont des valeurs de démonstration. Vous pouvez les modifier selon les tarifs réels du centre.
+          </p>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         {message && <p className="info" role="status">{message}</p>}
         {loading ? (
@@ -71,7 +78,7 @@ export default function TarifsPage() {
                   <th>Type de salle</th>
                   <th>Tarif par heure (DT)</th>
                   <th>Tarif par journée (DT)</th>
-                  <th>Action</th>
+                  {canEdit && <th>Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -79,42 +86,56 @@ export default function TarifsPage() {
                   <tr key={tarif.typeSalle}>
                     <th scope="row">{tarif.libelleTypeSalle}</th>
                     <td>
-                      <label className="tariff-input-label" htmlFor={`hour-${tarif.typeSalle}`}>
-                        Tarif horaire
-                      </label>
-                      <input
-                        id={`hour-${tarif.typeSalle}`}
-                        aria-label={`Tarif horaire - ${tarif.libelleTypeSalle}`}
-                        type="number"
-                        min="0"
-                        step="0.001"
-                        value={tarif.tarifHoraire}
-                        onChange={(event) => handleRateChange(tarif.typeSalle, "tarifHoraire", event.target.value)}
-                      />
+                      {canEdit ? (
+                        <>
+                          <label className="tariff-input-label" htmlFor={`hour-${tarif.typeSalle}`}>
+                            Tarif horaire
+                          </label>
+                          <input
+                            id={`hour-${tarif.typeSalle}`}
+                            aria-label={`Tarif horaire - ${tarif.libelleTypeSalle}`}
+                            type="number"
+                            min="0"
+                            step="0.001"
+                            value={tarif.tarifHoraire}
+                            onChange={(event) => handleRateChange(tarif.typeSalle, "tarifHoraire", event.target.value)}
+                          />
+                        </>
+                      ) : (
+                        tarif.tarifHoraire
+                      )}
                     </td>
                     <td>
-                      <label className="tariff-input-label" htmlFor={`day-${tarif.typeSalle}`}>
-                        Tarif journalier
-                      </label>
-                      <input
-                        id={`day-${tarif.typeSalle}`}
-                        aria-label={`Tarif journalier - ${tarif.libelleTypeSalle}`}
-                        type="number"
-                        min="0"
-                        step="0.001"
-                        value={tarif.tarifJournalier}
-                        onChange={(event) => handleRateChange(tarif.typeSalle, "tarifJournalier", event.target.value)}
-                      />
+                      {canEdit ? (
+                        <>
+                          <label className="tariff-input-label" htmlFor={`day-${tarif.typeSalle}`}>
+                            Tarif journalier
+                          </label>
+                          <input
+                            id={`day-${tarif.typeSalle}`}
+                            aria-label={`Tarif journalier - ${tarif.libelleTypeSalle}`}
+                            type="number"
+                            min="0"
+                            step="0.001"
+                            value={tarif.tarifJournalier}
+                            onChange={(event) => handleRateChange(tarif.typeSalle, "tarifJournalier", event.target.value)}
+                          />
+                        </>
+                      ) : (
+                        tarif.tarifJournalier
+                      )}
                     </td>
-                    <td>
-                      <button
-                        type="button"
-                        disabled={Boolean(savingType)}
-                        onClick={() => saveTarif(tarif)}
-                      >
-                        {savingType === tarif.typeSalle ? "Enregistrement..." : "Enregistrer"}
-                      </button>
-                    </td>
+                    {canEdit && (
+                      <td>
+                        <button
+                          type="button"
+                          disabled={Boolean(savingType)}
+                          onClick={() => saveTarif(tarif)}
+                        >
+                          {savingType === tarif.typeSalle ? "Enregistrement..." : "Enregistrer"}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

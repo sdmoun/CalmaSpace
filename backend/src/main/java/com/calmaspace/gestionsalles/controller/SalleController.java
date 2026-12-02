@@ -57,7 +57,7 @@ public class SalleController {
      * avec filtrage optionnel par type de salle et/ou par équipements.
      */
     @GetMapping("/disponibles")
-    @PreAuthorize("hasAnyRole('CLIENT', 'GERANT')")
+    @PreAuthorize("hasAnyRole('CLIENT', 'AGENT_SUIVI', 'GERANT')")
     public ResponseEntity<List<SalleResponse>> searchDisponibles(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime heureDebut,
@@ -78,7 +78,7 @@ public class SalleController {
      * Retourne la liste des équipements distincts disponibles sur les salles actives.
      */
     @GetMapping("/equipements")
-    @PreAuthorize("hasAnyRole('CLIENT', 'GERANT')")
+    @PreAuthorize("hasAnyRole('CLIENT', 'AGENT_SUIVI', 'GERANT')")
     public ResponseEntity<List<String>> listEquipements() {
         return ResponseEntity.ok(salleService.listerEquipementsDisponibles());
     }
