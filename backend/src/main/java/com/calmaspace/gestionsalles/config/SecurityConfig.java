@@ -65,6 +65,8 @@ public class SecurityConfig {
                                 .hasAnyRole(Role.CLIENT.name(), Role.GERANT.name())
                         .requestMatchers(HttpMethod.GET, "/api/salles/*/details")
                                 .hasRole(Role.CLIENT.name())
+                        .requestMatchers("/api/reservations/**")
+                                .hasRole(Role.CLIENT.name())
                         .requestMatchers("/api/salles/**").hasRole(Role.GERANT.name())
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex

@@ -216,6 +216,32 @@ label {
   color: #475569;
 }
 
+.status-unpaid {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.tab-button {
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: 600;
+}
+
+.tab-button:hover:not(:disabled) {
+  background: #cbd5e1;
+}
+
+.tab-button.active {
+  background: #2563eb;
+  color: white;
+}
+
 .btn-secondary {
   background: #e2e8f0;
   color: #1e293b;

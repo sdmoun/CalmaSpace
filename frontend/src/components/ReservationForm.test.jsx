@@ -1,0 +1,99 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import apiClient from "../api/client";
+import ReservationForm from "./ReservationForm";
+
+vi.mock("../api/client", () => ({
+  default: { post: vi.fn() },
+}));
+
+describe("ReservationForm", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("bloque côté formulaire si l'heure de fin est antérieure ou égale au début", () => {
+    render(<ReservationForm salleId={6} />);
+
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-15" } });
+    fireEvent.change(screen.getByLabelText("Heure de début"), { target: { value: "14:00" } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "14:00" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "L'heure de fin doit être postérieure à l'heure de début."
+    );
+  });
+
+  it("affiche le message d'erreur renvoyé par l'API (ex. durée maximale dépassée) pour l'agent de suivi", async () => {
+    apiClient.post.mockRejectedValue({
+      response: {
+        data: { error: "La durée maximale d'une réservation est de 2 h." },
+      },
+    });
+
+    render(<ReservationForm isAgentMode />);
+
+    fireEvent.change(screen.getByLabelText("Email du client"), {
+      target: { value: "client@calmaspace.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Identifiant de la salle"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-15" } });
+    fireEvent.change(screen.getByLabelText("Heure de début"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "13:00" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/suivi/reservations",
+      expect.objectContaining({
+        clientEmail: "client@calmaspace.com",
+        salleId: 6,
+        heureDebut: "09:00",
+        heureFin: "13:00",
+      })
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "La durée maximale d'une réservation est de 2 h."
+    );
+  });
+
+  it("affiche le récapitulatif complet avec salle, date, créneau, nature et prix après confirmation", async () => {
+    apiClient.post.mockResolvedValue({
+      data: {
+        id: 10,
+        salleId: 6,
+        salleNom: "Salle Zen",
+        date: "2026-12-20",
+        heureDebut: "09:00:00",
+        heureFin: "11:00:00",
+        nature: "REUNION",
+        libelleNature: "Réunion",
+        payee: false,
+        prix: 50,
+      },
+    });
+
+    render(<ReservationForm salleId={6} />);
+
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText("Heure de début"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "11:00" } });
+    fireEvent.change(screen.getByLabelText("Nature de la réservation"), {
+      target: { value: "REUNION" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    const recap = await screen.findByRole("status", { name: "Récapitulatif de la réservation" });
+    expect(recap).toHaveTextContent("Salle Zen");
+    expect(recap).toHaveTextContent("20/12/2026");
+    expect(recap).toHaveTextContent("09:00 - 11:00");
+    expect(recap).toHaveTextContent("Réunion");
+    expect(recap).toHaveTextContent("50 DT");
+  });
+});

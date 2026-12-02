@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
+import ReservationForm from "../components/ReservationForm";
 
 export default function SalleDetailsPage() {
   const { id } = useParams();
@@ -106,6 +107,10 @@ export default function SalleDetailsPage() {
                   <span> par journée</span>
                 </p>
               </div>
+            </section>
+
+            <section style={{ marginTop: "1.5rem" }}>
+              <ReservationForm salleId={salle.id} />
             </section>
           </>
         )}
