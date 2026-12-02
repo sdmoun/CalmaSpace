@@ -25,6 +25,14 @@ npm run dev
 
 Le frontend démarre sur `http://localhost:5173`.
 
+### Si le port 8081 est déjà utilisé
+```powershell
+# Backend : Spring Boot lit la variable SERVER_PORT
+$env:SERVER_PORT="8090"
+.\mvnw.cmd spring-boot:run
+```
+Côté frontend, copier `frontend/.env.example` en `frontend/.env.local` (non commité), mettre `VITE_API_URL=http://localhost:8090/api` puis relancer `npm run dev`.
+
 ## Comptes de démonstration (`DataSeeder`)
 Mot de passe commun : `Password123!`
 
