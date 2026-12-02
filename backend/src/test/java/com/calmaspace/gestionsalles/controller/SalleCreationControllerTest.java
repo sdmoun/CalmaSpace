@@ -13,6 +13,7 @@ import com.calmaspace.gestionsalles.service.TarifService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -22,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -73,6 +75,47 @@ class SalleCreationControllerTest {
     @WithMockUser(roles = "CLIENT")
     void referentiel_enTantQueClient_retourne403() throws Exception {
         mockMvc.perform(get("/api/salles/referentiel"))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---------- GDS-72 : ajout réservé au gérant (appel direct à l'API) ----------
+
+    private static final String SALLE_VALIDE_JSON = """
+            {"nom":"Salle Nova","type":"SALLE_DE_REUNION","capacite":8,"equipements":["Tableau blanc"]}
+            """;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CLIENT", "AGENT_SUIVI", "AGENT_PAIEMENT"})
+    void createSalle_roleNonGerant_retourne403AvecMessageEtNEnregistreRien(String role) throws Exception {
+        mockMvc.perform(post("/api/salles")
+                        .with(user("utilisateur@test.com").roles(role))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(SALLE_VALIDE_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("Acces refuse"))
+                .andExpect(jsonPath("$.message").value(
+                        "Vous n'avez pas les droits pour acceder a cette ressource."));
+
+        verifyNoInteractions(salleService);
+    }
+
+    @Test
+    void createSalle_nonConnecte_retourne401EtNEnregistreRien() throws Exception {
+        mockMvc.perform(post("/api/salles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(SALLE_VALIDE_JSON))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(salleService);
+    }
+
+    @Test
+    void createSalle_roleNonGerantAvecDonneesInvalides_retourne403AvantToutControle() throws Exception {
+        // La sécurité passe AVANT la validation : un non-gérant n'apprend rien sur les règles
+        mockMvc.perform(post("/api/salles")
+                        .with(user("client@test.com").roles("CLIENT"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nom\":\"\"}"))
                 .andExpect(status().isForbidden());
     }
 

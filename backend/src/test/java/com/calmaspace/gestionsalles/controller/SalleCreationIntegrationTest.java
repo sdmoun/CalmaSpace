@@ -1,6 +1,8 @@
 package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.repository.SalleRepository;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +31,45 @@ class SalleCreationIntegrationTest {
 
     @Autowired
     private SalleRepository salleRepository;
+
+    /**
+     * Connexion RÉELLE via /api/auth/login avec un compte de démonstration (DataSeeder)
+     * et renvoie le token JWT obtenu : aucun utilisateur simulé.
+     */
+    private String connexion(String email) throws Exception {
+        String reponse = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"Password123!\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(reponse, "$.token");
+    }
+
+    // ---------- GDS-72 : appel direct à l'API avec un vrai token non gérant ----------
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client@calmaspace.com", "suivi@calmaspace.com", "paiement@calmaspace.com"})
+    void appelDirectALApiAvecVraiTokenNonGerant_refuse403EtAucuneSalleCreee(String email) throws Exception {
+        String token = connexion(email);
+        long avant = salleRepository.count();
+
+        mockMvc.perform(post("/api/salles")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nom\":\"Salle Pirate\",\"type\":\"SALLE_DE_GROUPE\",\"capacite\":4}"))
+                .andExpect(status().isForbidden());
+
+        assertThat(salleRepository.count()).isEqualTo(avant);
+    }
+
+    @Test
+    void appelDirectALApiAvecTokenInvalide_refuse401() throws Exception {
+        mockMvc.perform(post("/api/salles")
+                        .header("Authorization", "Bearer faux-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nom\":\"Salle Pirate\",\"type\":\"SALLE_DE_GROUPE\",\"capacite\":4}"))
+                .andExpect(status().isUnauthorized());
+    }
 
     // ---------- GDS-71 / CA2 : après un refus, aucune salle n'est créée ----------
 
