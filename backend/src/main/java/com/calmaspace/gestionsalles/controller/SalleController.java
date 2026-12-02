@@ -12,7 +12,6 @@ import com.calmaspace.gestionsalles.service.SalleValidator;
 import com.calmaspace.gestionsalles.service.TarifService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +22,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -133,8 +134,15 @@ public class SalleController {
      */
     @PostMapping
     @PreAuthorize("hasRole('GERANT')")
-    public ResponseEntity<Void> createSalle(@RequestBody CreerSalleRequest request) {
-        SalleValidator.valider(request);
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+    public ResponseEntity<SalleResponse> createSalle(@RequestBody CreerSalleRequest request) {
+        SalleValidator.SalleValidee donnees = SalleValidator.valider(request);
+        Salle creee = salleService.creer(donnees);
+
+        // 201 Created + en-tête Location indiquant l'URL de la nouvelle salle
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(creee.getId())
+                .toUri();
+        return ResponseEntity.created(location).body(SalleResponse.from(creee));
     }
 }

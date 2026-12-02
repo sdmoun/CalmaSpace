@@ -69,6 +69,11 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
     boolean existsByNomNormalise(String nomNormalise);
 
     /**
+     * Vérifie si une AUTRE salle (d'identifiant différent) porte déjà ce nom normalisé.
+     */
+    boolean existsByNomNormaliseAndIdNot(String nomNormalise, Long id);
+
+    /**
      * Vérifie si une salle portant ce nom existe déjà (sans tenir compte de la casse).
      */
     boolean existsByNomIgnoreCase(String nom);
