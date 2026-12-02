@@ -69,3 +69,54 @@ describe('ProtectedRoute - apres deconnexion', () => {
     expect(screen.queryByText('Contenu protege')).not.toBeInTheDocument();
   });
 });
+
+describe('ProtectedRoute - controle des roles', () => {
+  it("redirige vers /acces-refuse quand le role de l'utilisateur n'est pas autorise", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(SESSION_VALIDE)); // role: CLIENT
+
+    render(
+      <MemoryRouter initialEntries={['/tarifs']}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/acces-refuse" element={<p>Acces refuse</p>} />
+            <Route
+              path="/tarifs"
+              element={
+                <ProtectedRoute allowedRoles={['GERANT', 'AGENT_PAIEMENT']}>
+                  <p>Page tarifs</p>
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Acces refuse')).toBeInTheDocument();
+    expect(screen.queryByText('Page tarifs')).not.toBeInTheDocument();
+  });
+
+  it('affiche la page quand le role de l\'utilisateur est autorise', () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...SESSION_VALIDE, role: 'AGENT_PAIEMENT' }));
+
+    render(
+      <MemoryRouter initialEntries={['/tarifs']}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/acces-refuse" element={<p>Acces refuse</p>} />
+            <Route
+              path="/tarifs"
+              element={
+                <ProtectedRoute allowedRoles={['GERANT', 'AGENT_PAIEMENT']}>
+                  <p>Page tarifs</p>
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Page tarifs')).toBeInTheDocument();
+  });
+});

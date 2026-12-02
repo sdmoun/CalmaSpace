@@ -343,18 +343,53 @@ class SalleControllerTest {
 
     @Test
     @WithMockUser(roles = "AGENT_SUIVI")
-    void searchDisponibles_enTantQueAgentSuivi_retourne403() throws Exception {
+    void searchDisponibles_enTantQueAgentSuivi_retourne200() throws Exception {
+        // US-2.3 DÉCISION 1 : l'agent de suivi peut désormais rechercher les salles disponibles.
+        Salle salleOrion = new Salle(
+                "Salle Orion",
+                TypeSalle.SALLE_DE_REUNION,
+                12,
+                Set.of("Tableau blanc", "Visioconférence")
+        );
+        salleOrion.setId(5L);
+
+        when(salleService.rechercherDisponibles(
+                LocalDate.of(2026, 12, 10),
+                LocalTime.of(9, 0),
+                LocalTime.of(11, 0),
+                4,
+                null,
+                null
+        )).thenReturn(List.of(salleOrion));
+
         mockMvc.perform(get("/api/salles/disponibles")
                         .param("date", "2026-12-10")
                         .param("heureDebut", "09:00")
                         .param("heureFin", "11:00")
                         .param("personnes", "4"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(5))
+                .andExpect(jsonPath("$[0].nom").value("Salle Orion"))
+                .andExpect(jsonPath("$[0].type").value("Salle de réunion"));
     }
 
     @Test
     @WithMockUser(roles = "CLIENT")
     void listEquipements_enTantQueClient_retourne200() throws Exception {
+        when(salleService.listerEquipementsDisponibles())
+                .thenReturn(List.of("Tableau blanc", "Visioconférence"));
+
+        mockMvc.perform(get("/api/salles/equipements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0]").value("Tableau blanc"));
+    }
+
+    @Test
+    @WithMockUser(roles = "AGENT_SUIVI")
+    void listEquipements_enTantQueAgentSuivi_retourne200() throws Exception {
+        // US-2.3 DÉCISION 1 : l'agent de suivi peut désormais consulter la liste des équipements.
         when(salleService.listerEquipementsDisponibles())
                 .thenReturn(List.of("Tableau blanc", "Visioconférence"));
 

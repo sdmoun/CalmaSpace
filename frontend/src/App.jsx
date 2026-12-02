@@ -29,7 +29,7 @@ export default function App() {
         <Route
           path="/recherche-salles"
           element={
-            <ProtectedRoute allowedRoles={["CLIENT", "GERANT"]}>
+            <ProtectedRoute allowedRoles={["CLIENT", "AGENT_SUIVI", "GERANT"]}>
               <RechercheSallesPage />
             </ProtectedRoute>
           }
@@ -71,7 +71,7 @@ export default function App() {
         <Route
           path="/tarifs"
           element={
-            <ProtectedRoute allowedRoles={["GERANT"]}>
+            <ProtectedRoute allowedRoles={["GERANT", "AGENT_PAIEMENT"]}>
               <TarifsPage />
             </ProtectedRoute>
           }

@@ -17,7 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Pricing is reserved for the GERANT role (GDS-51 CA1/CA4).
+ * La consultation des tarifs est ouverte au GERANT et à l'AGENT_PAIEMENT ;
+ * la modification des prix reste réservée au GERANT (GDS-51 CA1/CA4, US-2.3 DÉCISION 2).
  */
 @RestController
 @RequestMapping("/api/tarifs")
@@ -30,7 +31,7 @@ public class TarifController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('GERANT')")
+    @PreAuthorize("hasAnyRole('GERANT', 'AGENT_PAIEMENT')")
     public ResponseEntity<List<TarifResponse>> listTarifs() {
         return ResponseEntity.ok(tarifService.listerTarifs());
     }

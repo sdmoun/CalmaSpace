@@ -7,11 +7,13 @@ const ROLE_LINKS = {
     { to: "/profil", label: "Mon profil" },
   ],
   AGENT_SUIVI: [
+    { to: "/recherche-salles", label: "Rechercher une salle" },
     { to: "/suivi", label: "Suivi des reservations" },
     { to: "/profil", label: "Mon profil" },
   ],
   AGENT_PAIEMENT: [
     { to: "/paiements", label: "Paiements" },
+    { to: "/tarifs", label: "Tarifs" },
     { to: "/profil", label: "Mon profil" },
   ],
   GERANT: [
