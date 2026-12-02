@@ -1,5 +1,6 @@
 package com.calmaspace.gestionsalles.controller;
 
+import com.calmaspace.gestionsalles.dto.ReferentielSalleResponse;
 import com.calmaspace.gestionsalles.dto.SalleRequest;
 import com.calmaspace.gestionsalles.dto.SalleDetailsResponse;
 import com.calmaspace.gestionsalles.dto.SalleResponse;
@@ -81,6 +82,15 @@ public class SalleController {
     @PreAuthorize("hasAnyRole('CLIENT', 'AGENT_SUIVI', 'GERANT')")
     public ResponseEntity<List<String>> listEquipements() {
         return ResponseEntity.ok(salleService.listerEquipementsDisponibles());
+    }
+
+    /**
+     * US3.1 / GDS-69 : types de salles et équipements possibles, pour le formulaire d'ajout.
+     */
+    @GetMapping("/referentiel")
+    @PreAuthorize("hasRole('GERANT')")
+    public ResponseEntity<ReferentielSalleResponse> getReferentiel() {
+        return ResponseEntity.ok(ReferentielSalleResponse.depuisEnums());
     }
 
     /**
