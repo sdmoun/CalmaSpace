@@ -1,3 +1,4 @@
+
 package com.calmaspace.gestionsalles.repository;
 
 import com.calmaspace.gestionsalles.model.Reservation;
@@ -5,30 +6,41 @@ import com.calmaspace.gestionsalles.model.StatutReservation;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Lock;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
+import jakarta.persistence.LockModeType;
 
 /**
  * Dépôt Spring Data JPA pour l'accès aux réservations.
  */
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
+
     List<Reservation> findByClientIdOrderByDateDescHeureDebutDesc(Long clientId);
 
     List<Reservation> findBySalleIdAndStatutAndDateGreaterThanEqualOrderByDateAscHeureDebutAsc(
-            Long salleId, StatutReservation statut, java.time.LocalDate date);
+            Long salleId, StatutReservation statut, LocalDate date);
+
+    // Réservations non payées
+    List<Reservation> findByPayeeFalseAndStatutOrderByDateAscHeureDebutAsc(
+            StatutReservation statut);
+
+    // Chargement d'une réservation avec verrouillage pour le paiement
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Reservation r JOIN FETCH r.salle JOIN FETCH r.client WHERE r.id = :id")
+    Optional<Reservation> findByIdForPayment(@Param("id") Long id);
 
     /**
-     * Charge toutes les réservations d'un client avec leur salle associée (évite les requêtes N+1).
+     * Charge toutes les réservations d'un client avec leur salle associée.
      */
     @Query("SELECT r FROM Reservation r JOIN FETCH r.salle WHERE r.client.id = :clientId")
     List<Reservation> findByClientIdWithSalle(@Param("clientId") Long clientId);
 
     /**
-     * Retourne les réservations actives (non annulées) de la même salle et du même jour qui
-     * chevauchent l'intervalle élargi [heureDebutElargie, heureFinElargie[, c'est-à-dire le
-     * créneau demandé auquel le temps de battement a déjà été ajouté avant et après (US5.3).
+     * Retourne les réservations actives qui chevauchent l'intervalle demandé.
      */
     @Query("""
             SELECT r FROM Reservation r
