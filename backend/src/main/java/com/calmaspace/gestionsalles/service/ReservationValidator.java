@@ -1,5 +1,6 @@
 package com.calmaspace.gestionsalles.service;
 
+import com.calmaspace.gestionsalles.model.Salle;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,10 @@ import java.time.LocalTime;
  */
 @Component
 public class ReservationValidator {
+
+    /** Message commun au formulaire, à la validation du DTO et au service (US5.4 CA3). */
+    public static final String MESSAGE_NOMBRE_PERSONNES_INVALIDE =
+            "Le nombre de participants doit être un entier supérieur ou égal à 1.";
 
     private final long dureeMaxMinutes;
 
@@ -42,6 +47,29 @@ public class ReservationValidator {
         if (dureeMinutes > dureeMaxMinutes) {
             throw new IllegalArgumentException(
                     "La durée maximale d'une réservation est de " + formaterDuree(dureeMaxMinutes) + "."
+            );
+        }
+    }
+
+    /**
+     * Valide le nombre de participants d'une réservation (US5.4) :
+     * <ul>
+     *   <li>CA3 : au moins 1 participant ;</li>
+     *   <li>CA2 : pas plus que la capacité de la salle (égalité acceptée), avec la capacité
+     *       rappelée dans le message pour que le client sache combien de personnes la salle accepte.</li>
+     * </ul>
+     * Le contrôle « entier » est fait plus tôt : un nombre décimal (ex. 2.5) est refusé dès la
+     * lecture du JSON (voir {@code spring.jackson.deserialization.accept-float-as-int=false}).
+     */
+    public void validerNombrePersonnes(int nombrePersonnes, Salle salle) {
+        if (nombrePersonnes < 1) {
+            throw new IllegalArgumentException(MESSAGE_NOMBRE_PERSONNES_INVALIDE);
+        }
+        if (nombrePersonnes > salle.getCapacite()) {
+            throw new IllegalArgumentException(
+                    "Le nombre de participants (" + nombrePersonnes + ") dépasse la capacité de la salle "
+                            + salle.getNom() + " : " + salle.getCapacite() + " "
+                            + (salle.getCapacite() > 1 ? "personnes" : "personne") + " maximum."
             );
         }
     }

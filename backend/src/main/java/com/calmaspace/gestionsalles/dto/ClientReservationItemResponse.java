@@ -16,6 +16,7 @@ public record ClientReservationItemResponse(
         LocalTime heureFin,
         String nature,
         String libelleNature,
+        int nombrePersonnes,
         boolean payee,
         BigDecimal prix
 ) {

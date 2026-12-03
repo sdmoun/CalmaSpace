@@ -2,9 +2,11 @@ package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.dto.AgentReservationRequest;
 import com.calmaspace.gestionsalles.dto.ClientReservationItemResponse;
+import com.calmaspace.gestionsalles.dto.PlanningReservationResponse;
 import com.calmaspace.gestionsalles.service.ReservationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,8 +16,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -28,10 +32,16 @@ public class SuiviController {
 
     private final ReservationService reservationService;
 
+    /**
+     * Planning d'une journée (aujourd'hui par défaut), ex. GET /api/suivi/reservations?date=2026-12-15.
+     */
     @GetMapping("/reservations")
     @PreAuthorize("hasAnyRole('AGENT_SUIVI', 'GERANT')")
-    public ResponseEntity<List<String>> suiviReservations() {
-        return ResponseEntity.ok(List.of());
+    public ResponseEntity<List<PlanningReservationResponse>> suiviReservations(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        LocalDate jour = date != null ? date : LocalDate.now();
+        return ResponseEntity.ok(reservationService.getPlanning(jour));
     }
 
     @PostMapping("/reservations")
