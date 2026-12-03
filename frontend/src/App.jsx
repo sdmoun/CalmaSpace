@@ -12,6 +12,7 @@ import AgentsPage from "./pages/AgentsPage";
 import TarifsPage from "./pages/TarifsPage";
 import SuiviPage from "./pages/SuiviPage";
 import PaiementsPage from "./pages/PaiementsPage";
+import ClientsPage from "./pages/ClientsPage";
 
 export default function App() {
   return (
@@ -56,6 +57,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/clients" element={<ProtectedRoute allowedRoles={["GERANT"]}><ClientsPage /></ProtectedRoute>} />
         <Route
           path="/tarifs"
           element={

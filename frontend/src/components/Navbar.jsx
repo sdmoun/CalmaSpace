@@ -18,6 +18,7 @@ const ROLE_LINKS = {
     { to: "/recherche-salles", label: "Rechercher une salle" },
     { to: "/salles", label: "Salles" },
     { to: "/agents", label: "Agents" },
+    { to: "/clients", label: "Clients" },
     { to: "/tarifs", label: "Tarifs" },
     { to: "/suivi", label: "Suivi" },
     { to: "/paiements", label: "Paiements" },
