@@ -87,3 +87,27 @@ Appliquée côté serveur sur **tous** les parcours de création et modification
 ### Endpoints
 - `POST /api/reservations` & `PUT /api/reservations/{id}` (`CLIENT`)
 - `POST /api/suivi/reservations` & `PUT /api/suivi/reservations/{id}` (`AGENT_SUIVI`, `GERANT`)
+
+## API — Réservation de groupe & planning (US5.4)
+
+### Règle métier (`ReservationValidator.validerNombrePersonnes`)
+- Le nombre de participants (`nombrePersonnes`) est un **entier ≥ 1** : `0`, `-3`, `2.5` ou `"cinq"` → `400` avec `fields.nombrePersonnes`.
+  Les décimaux sont refusés grâce à `spring.jackson.deserialization.accept-float-as-int=false` (sinon Jackson tronquerait `2.5` en `2`).
+- Le nombre ne doit pas dépasser la **capacité de la salle** (égalité acceptée), sinon `400` :
+  `"Le nombre de participants (9) dépasse la capacité de la salle Salle Horizon : 8 personnes maximum."`
+- Contrôle appliqué côté serveur à la création **et** à la modification, pour le client comme pour l'agent de suivi.
+- `nombrePersonnes` est renvoyé dans chaque réservation (`POST`/`PUT /api/reservations`, `GET /api/reservations/me`).
+
+### `GET /api/suivi/reservations?date=AAAA-MM-JJ`
+- **Rôles** : `AGENT_SUIVI`, `GERANT`. Sans `date` → aujourd'hui.
+- Réservations non annulées de la journée, triées par salle puis par heure de début :
+```json
+[
+  {
+    "id": 7, "salleId": 4, "salleNom": "Salle Horizon", "salleCapacite": 8,
+    "date": "2026-12-03", "heureDebut": "14:00:00", "heureFin": "16:00:00",
+    "nature": "FORMATION_GROUPE", "libelleNature": "Formation de groupe",
+    "nombrePersonnes": 6, "client": "Sami Ben Ali"
+  }
+]
+```
