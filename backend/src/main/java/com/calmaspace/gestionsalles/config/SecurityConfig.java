@@ -59,11 +59,16 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/clients/**").hasRole(Role.GERANT.name())
                         .requestMatchers("/api/agents/**").hasRole(Role.GERANT.name())
                         .requestMatchers(HttpMethod.GET, "/api/salles/disponibles", "/api/salles/equipements")
-                                .hasAnyRole(Role.CLIENT.name(), Role.GERANT.name())
+                                .hasAnyRole(Role.CLIENT.name(), Role.AGENT_SUIVI.name(), Role.GERANT.name())
+                        .requestMatchers(HttpMethod.GET, "/api/salles/*/details")
+                                .hasRole(Role.CLIENT.name())
+                        .requestMatchers("/api/reservations/**")
+                                .hasRole(Role.CLIENT.name())
                         .requestMatchers("/api/salles/**").hasRole(Role.GERANT.name())
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex

@@ -32,7 +32,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(EmailAlreadyUsedException.class)
     public ResponseEntity<Map<String, String>> handleEmailUsed(EmailAlreadyUsedException ex) {
-        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
     }
 
     @ExceptionHandler({BadCredentialsException.class, UsernameNotFoundException.class, AuthenticationException.class})
@@ -51,10 +51,27 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", ex.getMessage()));
     }
 
+    @ExceptionHandler(TarifIntrouvableException.class)
+    public ResponseEntity<Map<String, String>> handleTarifIntrouvable(TarifIntrouvableException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", ex.getMessage()));
+    }
+
     @ExceptionHandler(NomSalleDejaUtiliseException.class)
     public ResponseEntity<Map<String, String>> handleNomSalleDejaUtilise(NomSalleDejaUtiliseException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(CreneauIndisponibleException.class)
+    public ResponseEntity<Map<String, String>> handleCreneauIndisponible(CreneauIndisponibleException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(MotDePasseIncorrectException.class)
+    public ResponseEntity<Map<String, String>> handleMotDePasseIncorrect(MotDePasseIncorrectException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

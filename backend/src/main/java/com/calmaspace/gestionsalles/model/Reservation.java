@@ -50,6 +50,13 @@ public class Reservation {
     @Column(nullable = false)
     private StatutReservation statut = StatutReservation.CONFIRMEE;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private NatureReservation nature = NatureReservation.REVISION_PERSONNELLE;
+
+    @Column(nullable = false)
+    private boolean payee = false;
+
     protected Reservation() {
     }
 
@@ -62,6 +69,21 @@ public class Reservation {
             int nombrePersonnes,
             StatutReservation statut
     ) {
+        this(salle, client, date, heureDebut, heureFin, nombrePersonnes, statut,
+                NatureReservation.REVISION_PERSONNELLE, false);
+    }
+
+    public Reservation(
+            Salle salle,
+            User client,
+            LocalDate date,
+            LocalTime heureDebut,
+            LocalTime heureFin,
+            int nombrePersonnes,
+            StatutReservation statut,
+            NatureReservation nature,
+            boolean payee
+    ) {
         this.salle = salle;
         this.client = client;
         this.date = date;
@@ -69,6 +91,8 @@ public class Reservation {
         this.heureFin = heureFin;
         this.nombrePersonnes = nombrePersonnes;
         this.statut = statut != null ? statut : StatutReservation.CONFIRMEE;
+        this.nature = nature != null ? nature : NatureReservation.REVISION_PERSONNELLE;
+        this.payee = payee;
     }
 
     public Long getId() {
@@ -133,5 +157,21 @@ public class Reservation {
 
     public void setStatut(StatutReservation statut) {
         this.statut = statut;
+    }
+
+    public NatureReservation getNature() {
+        return nature;
+    }
+
+    public void setNature(NatureReservation nature) {
+        this.nature = nature;
+    }
+
+    public boolean isPayee() {
+        return payee;
+    }
+
+    public void setPayee(boolean payee) {
+        this.payee = payee;
     }
 }

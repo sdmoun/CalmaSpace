@@ -43,8 +43,23 @@ export function AuthProvider({ children }) {
     setAuth(null);
   }, []);
 
+  const syncProfile = useCallback((profile) => {
+    setAuth((current) => {
+      const next = {
+        ...current,
+        nom: profile.nom,
+        prenom: profile.prenom,
+        email: profile.email,
+        role: profile.role,
+        ...(profile.token ? { token: profile.token } : {}),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ auth, login, logout, isAuthenticated: Boolean(auth?.token) }}>
+    <AuthContext.Provider value={{ auth, login, logout, syncProfile, isAuthenticated: Boolean(auth?.token) }}>
       {children}
     </AuthContext.Provider>
   );

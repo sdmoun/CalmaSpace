@@ -216,6 +216,32 @@ label {
   color: #475569;
 }
 
+.status-unpaid {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.tab-button {
+  background: #e2e8f0;
+  color: #334155;
+  font-weight: 600;
+}
+
+.tab-button:hover:not(:disabled) {
+  background: #cbd5e1;
+}
+
+.tab-button.active {
+  background: #2563eb;
+  color: white;
+}
+
 .btn-secondary {
   background: #e2e8f0;
   color: #1e293b;
@@ -394,6 +420,72 @@ label {
   font-size: 0.8rem;
 }
 
+.room-details-link {
+  display: inline-block;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.room-details-card {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+
+.room-details-card .equipement-badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.room-tariffs {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.room-tariffs h2 {
+  margin-top: 0;
+}
+
+.room-tariffs p {
+  margin: 0.4rem 0;
+}
+
+.tariff-input-label {
+  display: none;
+}
+
+.salles-table input[type="number"] {
+  width: 100%;
+  min-width: 125px;
+}
+
+.room-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+
+.room-details-item {
+  padding: 1rem;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.room-details-item dt {
+  margin-bottom: 0.35rem;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.room-details-item dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .agent-form-section {
   margin-bottom: 1.5rem;
 }
@@ -418,4 +510,81 @@ label {
 .role-badge-paiement {
   background: #fef3c7;
   color: #92400e;
+}
+
+.payment-form-section,
+.receipts-list-section,
+.receipt-section {
+  margin-top: 1.5rem;
+}
+
+.payment-form-section h2,
+.receipts-list-section h2,
+.receipt-section h2 {
+  font-size: 1.15rem;
+}
+
+.receipt-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.receipt-actions h2 {
+  margin: 0;
+}
+
+.receipt-paper {
+  width: min(100%, 720px);
+  margin: 1rem auto;
+  padding: 2.5rem;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+
+.receipt-paper header,
+.receipt-paper footer {
+  text-align: center;
+}
+
+.receipt-paper header h1 {
+  margin: 0;
+}
+
+.receipt-paper header h2 {
+  margin: 0.4rem 0 1.5rem;
+}
+
+.receipt-paper footer {
+  margin-top: 2rem;
+  color: #64748b;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .receipt-paper,
+  .receipt-paper * {
+    visibility: visible;
+  }
+
+  .receipt-paper {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    padding: 1rem;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .no-print {
+    display: none !important;
+  }
 }

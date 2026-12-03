@@ -1,5 +1,6 @@
 package com.calmaspace.gestionsalles.config;
 
+import com.calmaspace.gestionsalles.model.NatureReservation;
 import com.calmaspace.gestionsalles.model.Reservation;
 import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.model.Salle;
@@ -9,6 +10,7 @@ import com.calmaspace.gestionsalles.model.User;
 import com.calmaspace.gestionsalles.repository.ReservationRepository;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
 import com.calmaspace.gestionsalles.repository.UserRepository;
+import com.calmaspace.gestionsalles.service.TarifService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,6 +31,7 @@ public class DataSeeder implements CommandLineRunner {
     private final SalleRepository salleRepository;
     private final ReservationRepository reservationRepository;
     private final PasswordEncoder passwordEncoder;
+    private final TarifService tarifService;
 
     @Override
     public void run(String... args) {
@@ -37,6 +40,7 @@ public class DataSeeder implements CommandLineRunner {
         seedUser("paiement@calmaspace.com", "Bernard", "Marc", Role.AGENT_PAIEMENT);
         seedUser("gerant@calmaspace.com", "Sioud", "Amna", Role.GERANT);
 
+        tarifService.initialiserTarifsDeDemonstrationManquants();
         seedSallesEtReservations(client);
     }
 
@@ -73,14 +77,40 @@ public class DataSeeder implements CommandLineRunner {
 
         if (reservationRepository.count() == 0 && client != null && salles.size() >= 4) {
             // Exemple de réservation aujourd'hui de 14h à 16h sur Salle Horizon pour démontrer la disponibilité
-            reservationRepository.save(new Reservation(
-                    salleHorizon,
-                    client,
-                    LocalDate.now(),
-                    LocalTime.of(14, 0),
-                    LocalTime.of(16, 0),
-                    6,
-                    StatutReservation.CONFIRMEE
+            reservationRepository.saveAll(List.of(
+                    new Reservation(
+                            salleHorizon,
+                            client,
+                            LocalDate.now(),
+                            LocalTime.of(14, 0),
+                            LocalTime.of(16, 0),
+                            6,
+                            StatutReservation.CONFIRMEE,
+                            NatureReservation.REUNION,
+                            false
+                    ),
+                    new Reservation(
+                            boxAlpha,
+                            client,
+                            LocalDate.now().plusDays(2),
+                            LocalTime.of(9, 0),
+                            LocalTime.of(11, 30),
+                            1,
+                            StatutReservation.CONFIRMEE,
+                            NatureReservation.REVISION_PERSONNELLE,
+                            true
+                    ),
+                    new Reservation(
+                            salleMilo,
+                            client,
+                            LocalDate.now().minusDays(3),
+                            LocalTime.of(10, 0),
+                            LocalTime.of(12, 0),
+                            4,
+                            StatutReservation.CONFIRMEE,
+                            NatureReservation.FORMATION_GROUPE,
+                            true
+                    )
             ));
         }
     }

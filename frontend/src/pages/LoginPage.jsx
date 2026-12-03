@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { Link } from "react-router-dom";
 
 const ROLE_HOME = {
   CLIENT: "/recherche-salles",
@@ -87,6 +88,9 @@ export default function LoginPage() {
         <button type="submit" disabled={loading}>
           {loading ? "Connexion..." : "Se connecter"}
         </button>
+        <p className="auth-switch">
+          Pas encore de compte ? <Link to="/inscription">Créer un compte client</Link>
+        </p>
       </form>
     </div>
   );

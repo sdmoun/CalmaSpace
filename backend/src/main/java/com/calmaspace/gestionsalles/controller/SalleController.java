@@ -1,6 +1,7 @@
 package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.dto.SalleRequest;
+import com.calmaspace.gestionsalles.dto.SalleDetailsResponse;
 import com.calmaspace.gestionsalles.dto.SalleResponse;
 import com.calmaspace.gestionsalles.dto.ChangeSalleStatusResponse;
 import com.calmaspace.gestionsalles.dto.ChangeSalleStatusRequest;
@@ -8,6 +9,7 @@ import com.calmaspace.gestionsalles.dto.ReservationSalleResponse;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.service.SalleService;
+import com.calmaspace.gestionsalles.service.TarifService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -35,9 +37,11 @@ import java.util.List;
 public class SalleController {
 
     private final SalleService salleService;
+    private final TarifService tarifService;
 
-    public SalleController(SalleService salleService) {
+    public SalleController(SalleService salleService, TarifService tarifService) {
         this.salleService = salleService;
+        this.tarifService = tarifService;
     }
 
     /**
@@ -57,7 +61,7 @@ public class SalleController {
      * avec filtrage optionnel par type de salle et/ou par équipements.
      */
     @GetMapping("/disponibles")
-    @PreAuthorize("hasAnyRole('CLIENT', 'GERANT')")
+    @PreAuthorize("hasAnyRole('CLIENT', 'AGENT_SUIVI', 'GERANT')")
     public ResponseEntity<List<SalleResponse>> searchDisponibles(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime heureDebut,
@@ -78,7 +82,7 @@ public class SalleController {
      * Retourne la liste des équipements distincts disponibles sur les salles actives.
      */
     @GetMapping("/equipements")
-    @PreAuthorize("hasAnyRole('CLIENT', 'GERANT')")
+    @PreAuthorize("hasAnyRole('CLIENT', 'AGENT_SUIVI', 'GERANT')")
     public ResponseEntity<List<String>> listEquipements() {
         return ResponseEntity.ok(salleService.listerEquipementsDisponibles());
     }
@@ -90,6 +94,18 @@ public class SalleController {
     @PreAuthorize("hasRole('GERANT')")
     public ResponseEntity<SalleResponse> getSalle(@PathVariable Long id) {
         return ResponseEntity.ok(SalleResponse.from(salleService.trouverParId(id)));
+    }
+
+    /**
+     * Retourne les détails d'une salle active consultable par un client.
+     */
+    @GetMapping("/{id}/details")
+    @PreAuthorize("hasRole('CLIENT')")
+    public ResponseEntity<SalleDetailsResponse> getSalleDetails(@PathVariable Long id) {
+        Salle salle = salleService.trouverDetailsActifs(id);
+        return ResponseEntity.ok(SalleDetailsResponse.from(
+                salle, tarifService.trouverParType(salle.getType())
+        ));
     }
 
     /**

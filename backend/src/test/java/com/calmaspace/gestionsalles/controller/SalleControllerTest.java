@@ -2,6 +2,7 @@ package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.config.SecurityConfig;
 import com.calmaspace.gestionsalles.dto.SalleRequest;
+import com.calmaspace.gestionsalles.dto.TarifResponse;
 import com.calmaspace.gestionsalles.exception.NomSalleDejaUtiliseException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
 import com.calmaspace.gestionsalles.model.Salle;
@@ -12,6 +13,7 @@ import com.calmaspace.gestionsalles.security.RestAccessDeniedHandler;
 import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
 import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.SalleService;
+import com.calmaspace.gestionsalles.service.TarifService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 
@@ -52,6 +55,9 @@ class SalleControllerTest {
 
     @MockitoBean
     private SalleService salleService;
+
+    @MockitoBean
+    private TarifService tarifService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -125,6 +131,51 @@ class SalleControllerTest {
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.nom").value("Box Alpha"))
                 .andExpect(jsonPath("$.type").value("Box individuel"));
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void getSalleDetails_enTantQueClient_retourneLesCaracteristiques() throws Exception {
+        Salle salle = new Salle("Salle Orion", TypeSalle.SALLE_DE_REUNION, 12,
+                Set.of("Tableau blanc", "Visioconférence"));
+        salle.setId(5L);
+        when(salleService.trouverDetailsActifs(5L)).thenReturn(salle);
+        when(tarifService.trouverParType(TypeSalle.SALLE_DE_REUNION)).thenReturn(new TarifResponse(
+                TypeSalle.SALLE_DE_REUNION,
+                "Salle de réunion",
+                new BigDecimal("30.000"),
+                new BigDecimal("180.000"),
+                "TND"
+        ));
+
+        mockMvc.perform(get("/api/salles/5/details"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.nom").value("Salle Orion"))
+                .andExpect(jsonPath("$.type").value("Salle de réunion"))
+                .andExpect(jsonPath("$.capacite").value(12))
+                .andExpect(jsonPath("$.equipements.length()").value(2))
+                .andExpect(jsonPath("$.tarif.tarifHoraire").value(30.0))
+                .andExpect(jsonPath("$.tarif.tarifJournalier").value(180.0))
+                .andExpect(jsonPath("$.tarif.devise").value("TND"));
+    }
+
+    @Test
+    @WithMockUser(roles = "GERANT")
+    void getSalleDetails_enTantQueGerant_retourne403() throws Exception {
+        mockMvc.perform(get("/api/salles/5/details"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void getSalleDetails_salleInactiveOuInexistante_retourne404() throws Exception {
+        when(salleService.trouverDetailsActifs(999L))
+                .thenThrow(new SalleIntrouvableException("Salle introuvable"));
+
+        mockMvc.perform(get("/api/salles/999/details"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("Salle introuvable"));
     }
 
     @Test
@@ -292,18 +343,53 @@ class SalleControllerTest {
 
     @Test
     @WithMockUser(roles = "AGENT_SUIVI")
-    void searchDisponibles_enTantQueAgentSuivi_retourne403() throws Exception {
+    void searchDisponibles_enTantQueAgentSuivi_retourne200() throws Exception {
+        // US-2.3 DÉCISION 1 : l'agent de suivi peut désormais rechercher les salles disponibles.
+        Salle salleOrion = new Salle(
+                "Salle Orion",
+                TypeSalle.SALLE_DE_REUNION,
+                12,
+                Set.of("Tableau blanc", "Visioconférence")
+        );
+        salleOrion.setId(5L);
+
+        when(salleService.rechercherDisponibles(
+                LocalDate.of(2026, 12, 10),
+                LocalTime.of(9, 0),
+                LocalTime.of(11, 0),
+                4,
+                null,
+                null
+        )).thenReturn(List.of(salleOrion));
+
         mockMvc.perform(get("/api/salles/disponibles")
                         .param("date", "2026-12-10")
                         .param("heureDebut", "09:00")
                         .param("heureFin", "11:00")
                         .param("personnes", "4"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(5))
+                .andExpect(jsonPath("$[0].nom").value("Salle Orion"))
+                .andExpect(jsonPath("$[0].type").value("Salle de réunion"));
     }
 
     @Test
     @WithMockUser(roles = "CLIENT")
     void listEquipements_enTantQueClient_retourne200() throws Exception {
+        when(salleService.listerEquipementsDisponibles())
+                .thenReturn(List.of("Tableau blanc", "Visioconférence"));
+
+        mockMvc.perform(get("/api/salles/equipements"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0]").value("Tableau blanc"));
+    }
+
+    @Test
+    @WithMockUser(roles = "AGENT_SUIVI")
+    void listEquipements_enTantQueAgentSuivi_retourne200() throws Exception {
+        // US-2.3 DÉCISION 1 : l'agent de suivi peut désormais consulter la liste des équipements.
         when(salleService.listerEquipementsDisponibles())
                 .thenReturn(List.of("Tableau blanc", "Visioconférence"));
 

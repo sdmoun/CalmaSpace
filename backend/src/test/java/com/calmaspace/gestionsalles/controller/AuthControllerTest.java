@@ -10,6 +10,9 @@ import com.calmaspace.gestionsalles.security.RestAccessDeniedHandler;
 import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
 import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.AgentService;
+import com.calmaspace.gestionsalles.service.ClientService;
+import com.calmaspace.gestionsalles.service.ReservationService;
+import com.calmaspace.gestionsalles.service.TarifService;
 import com.calmaspace.gestionsalles.service.SalleService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +73,51 @@ class AuthControllerTest {
 
     @MockitoBean
     private AgentService agentService;
+
+    @MockitoBean
+    private ClientService clientService;
+
+    @MockitoBean
+    private TarifService tarifService;
+
+    @MockitoBean
+    private ReservationService reservationService;
+
+    @Test
+    void register_creeClientSansRenvoyerMotDePasse() throws Exception {
+        User client = new User();
+        client.setId(9L);
+        client.setNom("Dupont");
+        client.setPrenom("Eya");
+        client.setEmail("eya@example.com");
+        client.setProfilType("ETUDIANT");
+        client.setRole(Role.CLIENT);
+        when(clientService.creerCompte(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(client);
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nom":"Dupont","prenom":"Eya","email":"eya@example.com",
+                                 "password":"secret123","profilType":"ETUDIANT","role":"GERANT"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("CLIENT"))
+                .andExpect(jsonPath("$.email").value("eya@example.com"))
+                .andExpect(jsonPath("$.password").doesNotExist());
+    }
+
+    @Test
+    void register_donneesInvalides_retourne400() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"nom":"","prenom":"Eya","email":"pas-un-email",
+                                 "password":"123","profilType":"INCONNU"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields").exists());
+    }
 
     @Test
     void login_identifiantsValides_retourneTokenEtRolePuisOuvreSession() throws Exception {

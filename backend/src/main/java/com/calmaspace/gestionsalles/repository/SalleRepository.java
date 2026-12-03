@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Dépôt Spring Data JPA pour l'accès aux salles.
@@ -24,6 +25,11 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
      * Retourne les salles actives triées par nom.
      */
     List<Salle> findByActiveTrueOrderByNomAsc();
+
+    /**
+     * Retourne une salle uniquement si elle est active.
+     */
+    Optional<Salle> findByIdAndActiveTrue(Long id);
 
     /**
      * Recherche les salles actives disponibles pour une date, un créneau horaire et une capacité minimale,
@@ -51,6 +57,19 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
             @Param("personnes") int personnes,
             @Param("type") TypeSalle type
     );
+
+    /**
+     * Charge une salle en posant un verrou pessimiste exclusif (SELECT ... FOR UPDATE) sur sa
+     * ligne, afin de sérialiser les créations/modifications de réservation concurrentes sur
+     * cette même salle (US5.3 CA3). Les autres salles ne sont pas affectées par ce verrou.
+     *
+     * <p>Requête SQL native (pas de {@code @Lock} JPQL) : Hibernate ajoute automatiquement
+     * "FOR UPDATE OF &lt;alias&gt;" pour {@code @Lock(PESSIMISTIC_WRITE)} sur une requête JPQL,
+     * une syntaxe que MariaDB ne supporte pas (seul MySQL 8+ la supporte). Écrire le SQL à la
+     * main garantit un simple "FOR UPDATE", compatible MySQL et MariaDB, et avec H2 en test.
+     */
+    @Query(value = "SELECT * FROM salle WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<Salle> findByIdForUpdate(@Param("id") Long id);
 
     /**
      * Vérifie si une salle portant ce nom existe déjà (sans tenir compte de la casse).

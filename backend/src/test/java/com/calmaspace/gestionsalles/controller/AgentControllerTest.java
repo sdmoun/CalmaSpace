@@ -11,6 +11,7 @@ import com.calmaspace.gestionsalles.security.RestAccessDeniedHandler;
 import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
 import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.AgentService;
+import com.calmaspace.gestionsalles.service.ReservationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -46,6 +47,9 @@ class AgentControllerTest {
 
     @MockitoBean
     private AgentService agentService;
+
+    @MockitoBean
+    private ReservationService reservationService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -113,7 +117,7 @@ class AgentControllerTest {
 
     @Test
     @WithMockUser(roles = "GERANT")
-    void createAgent_emailDejaUtilise_retourne400() throws Exception {
+    void createAgent_emailDejaUtilise_retourne409() throws Exception {
         when(agentService.creerAgent(any(CreateAgentRequest.class)))
                 .thenThrow(new EmailAlreadyUsedException("Cet email est déjà utilisé."));
 
@@ -128,7 +132,7 @@ class AgentControllerTest {
                                   "role": "AGENT_SUIVI"
                                 }
                                 """))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("Cet email est déjà utilisé."));
     }
 
