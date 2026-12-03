@@ -251,6 +251,29 @@ label {
   background: #cbd5e1;
 }
 
+.btn-danger {
+  background: #dc2626;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.client-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.client-history {
+  margin-top: 2rem;
+}
+
+.client-history h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
 .checkbox-field {
   flex-direction: row;
   align-items: center;

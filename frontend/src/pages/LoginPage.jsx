@@ -44,6 +44,8 @@ export default function LoginPage() {
     } catch (err) {
       if (err.response?.status === 401) {
         setError(err.response?.data?.error || "Email ou mot de passe incorrect");
+      } else if (err.response?.data?.error === "Compte désactivé") {
+        setError(err.response?.data?.message || "Votre compte est désactivé. Veuillez contacter le gérant.");
       } else if (err.response?.status === 400) {
         setError("Email ou mot de passe incorrect");
       } else {

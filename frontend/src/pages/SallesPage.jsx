@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
@@ -7,6 +7,10 @@ export default function SallesPage() {
   const [salles, setSalles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [statusBusyId, setStatusBusyId] = useState(null);
+  const [expandedSalleId, setExpandedSalleId] = useState(null);
+  const [reservationsFutures, setReservationsFutures] = useState({});
+  const [loadingReservationsId, setLoadingReservationsId] = useState(null);
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -52,6 +56,63 @@ export default function SallesPage() {
     };
   }, []);
 
+  const changerStatut = async (salle) => {
+    const active = !salle.active;
+    setStatusBusyId(salle.id);
+    setError("");
+    setSuccessMessage("");
+    try {
+      let response;
+      try {
+        response = await apiClient.patch(`/salles/${salle.id}/statut`, {
+          active,
+          confirmerReservationsFutures: false,
+        });
+      } catch (err) {
+        if (active || err.response?.status !== 409) throw err;
+        const reservations = err.response.data?.reservationsFutures || [];
+        setReservationsFutures((current) => ({ ...current, [salle.id]: reservations }));
+        const details = reservations.map((reservation) =>
+          `• ${reservation.date} ${reservation.heureDebut}–${reservation.heureFin} : ${reservation.client} (${reservation.email})`
+        ).join("\n");
+        const confirmation = window.confirm(
+          `${salle.nom} a ${reservations.length} réservation(s) future(s) confirmée(s) :\n\n${details}\n\nElles resteront enregistrées. Confirmer la désactivation de la salle ?`
+        );
+        if (!confirmation) return;
+        response = await apiClient.patch(`/salles/${salle.id}/statut`, {
+          active: false,
+          confirmerReservationsFutures: true,
+        });
+      }
+      setSalles((current) => current.map((item) =>
+        item.id === salle.id ? { ...item, active: response.data.active } : item
+      ));
+      setSuccessMessage(response.data.active ? "Salle réactivée." : "Salle désactivée.");
+    } catch (err) {
+      setError(err.response?.data?.message || err.response?.data?.error ||
+        (err.response?.status ? `Impossible de modifier le statut (erreur ${err.response.status}).` : "Impossible de joindre le serveur."));
+    } finally {
+      setStatusBusyId(null);
+    }
+  };
+
+  const afficherReservationsFutures = async (salle) => {
+    if (expandedSalleId === salle.id) {
+      setExpandedSalleId(null);
+      return;
+    }
+    setExpandedSalleId(salle.id);
+    setLoadingReservationsId(salle.id);
+    try {
+      const { data } = await apiClient.get(`/salles/${salle.id}/reservations-futures`);
+      setReservationsFutures((current) => ({ ...current, [salle.id]: data }));
+    } catch (err) {
+      setError(err.response?.data?.message || err.response?.data?.error || "Impossible de charger les réservations futures.");
+    } finally {
+      setLoadingReservationsId(null);
+    }
+  };
+
   return (
     <>
       <Navbar />
@@ -92,7 +153,8 @@ export default function SallesPage() {
               </thead>
               <tbody>
                 {salles.map((salle) => (
-                  <tr key={salle.id}>
+                  <Fragment key={salle.id}>
+                  <tr>
                     <td>{salle.nom}</td>
                     <td>{salle.type}</td>
                     <td>{salle.capacite}</td>
@@ -123,8 +185,29 @@ export default function SallesPage() {
                       >
                         Modifier
                       </button>
+                      <button
+                        type="button"
+                        className={salle.active ? "btn-danger" : "btn-secondary"}
+                        disabled={statusBusyId === salle.id}
+                        onClick={() => changerStatut(salle)}
+                      >
+                        {statusBusyId === salle.id ? "Mise à jour..." : salle.active ? "Désactiver" : "Réactiver"}
+                      </button>
+                      <button type="button" className="btn-secondary" onClick={() => afficherReservationsFutures(salle)}>
+                        Réservations futures
+                      </button>
                     </td>
                   </tr>
+                  {expandedSalleId === salle.id && <tr><td colSpan="6">
+                    {loadingReservationsId === salle.id ? "Chargement des réservations..." :
+                      (reservationsFutures[salle.id] || []).length === 0 ? "Aucune réservation future confirmée." :
+                        <div><strong>Réservations futures confirmées</strong><ul className="reservation-list">
+                          {reservationsFutures[salle.id].map((reservation) => <li key={reservation.id}>
+                            {reservation.date} {reservation.heureDebut}–{reservation.heureFin} · {reservation.client} ({reservation.email}) · {reservation.nombrePersonnes} personne(s)
+                          </li>)}
+                        </ul></div>}
+                  </td></tr>}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
