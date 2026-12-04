@@ -830,4 +830,43 @@ class ReservationControllerTest {
 
         verifierInchangee(deA);
     }
+
+    // ---------- US5.10 : l'agent ne modifie ni une réservation payée, ni une réservation passée ----------
+
+    @Test
+    void agentDeSuivi_reservationDejaPayee_400EtInchangee() throws Exception {
+        Reservation payee = reservationRepository.save(new Reservation(
+                salleA, clientA, LocalDate.now().plusDays(42), LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, true));
+
+        agentModifie(agentSuivi, payee, "11:00", "12:00", 2, "REUNION")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Cette réservation est déjà payée : elle ne peut plus être modifiée."));
+
+        verifierInchangee(payee);
+    }
+
+    @Test
+    void agentDeSuivi_reservationPassee_400EtInchangee() throws Exception {
+        Reservation passee = reservationDeA(LocalDate.now().minusDays(3));
+
+        agentModifie(agentSuivi, passee, "11:00", "12:00", 2, "REUNION")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("déjà commencé ou est passée")));
+
+        verifierInchangee(passee);
+    }
+
+    @Test
+    void gerant_reservationDejaPayee_400() throws Exception {
+        // Le gérant passe par la même route : même règle
+        Reservation payee = reservationRepository.save(new Reservation(
+                salleA, clientA, LocalDate.now().plusDays(43), LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, true));
+
+        agentModifie(gerant, payee, "11:00", "12:00", 2, "REUNION")
+                .andExpect(status().isBadRequest());
+
+        verifierInchangee(payee);
+    }
 }

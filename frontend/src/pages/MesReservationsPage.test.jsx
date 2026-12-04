@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import apiClient, { STORAGE_KEY } from "../api/client";
 import { AuthProvider } from "../context/AuthContext";
-import MesReservationsPage, { estModifiable } from "./MesReservationsPage";
+import MesReservationsPage from "./MesReservationsPage";
+import { estModifiable } from "../utils/reservations";
 
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal();

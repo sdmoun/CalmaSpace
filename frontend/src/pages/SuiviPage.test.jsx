@@ -199,6 +199,28 @@ describe("SuiviPage — modification d'une réservation par l'agent (US5.10)", (
     expect(formulaire.queryByText(/a bien été modifiée/)).not.toBeInTheDocument();
   });
 
+  it("pas de bouton « Modifier » pour une réservation payée ou passée", async () => {
+    apiClient.get.mockImplementation((url) =>
+      url === "/salles/actives"
+        ? Promise.resolve({ data: sallesActives })
+        : Promise.resolve({ data: [
+          reservationDuPlanning,
+          { ...reservationDuPlanning, id: 8, salleNom: "Salle Payee", payee: true },
+          { ...reservationDuPlanning, id: 9, salleNom: "Salle Passee", date: "2020-01-15" },
+        ] })
+    );
+    afficherPage();
+
+    const lignePayee = (await screen.findByText("Salle Payee")).closest("tr");
+    const lignePassee = screen.getByText("Salle Passee").closest("tr");
+    expect(within(lignePayee).queryByRole("button", { name: /Modifier/ })).not.toBeInTheDocument();
+    expect(within(lignePayee).getByText("Payée : non modifiable")).toBeInTheDocument();
+    expect(within(lignePassee).queryByRole("button", { name: /Modifier/ })).not.toBeInTheDocument();
+    expect(within(lignePassee).getByText("Commencée ou passée")).toBeInTheDocument();
+    // La réservation à venir et non payée reste modifiable
+    expect(screen.getAllByRole("button", { name: /Modifier la réservation/ })).toHaveLength(1);
+  });
+
   it("le bouton Annuler ferme le formulaire de modification", async () => {
     const user = userEvent.setup();
     const formulaire = await ouvrirLaModification(user);

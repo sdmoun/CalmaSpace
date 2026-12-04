@@ -171,4 +171,5 @@ Appliquée côté serveur (`ReservationValidator.validerTypeSalle`) à la créat
 - **Rôles autorisés** : `AGENT_SUIVI`, `GERANT` (un client reçoit `403`). Interface : page « Suivi » → bouton **Modifier** sur chaque ligne du planning.
 - **Corps** : `{"clientEmail":"sami@test.com","salleId":5,"date":"2030-01-15","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":3,"nature":"FORMATION_GROUPE"}`.
 - **Règles** : CA2 mêmes règles qu'à la création (horaires d'ouverture, durée max, chevauchement + battement `409`, capacité, type de salle) ; CA3 en cas de refus la réservation reste inchangée.
-- Le planning (`GET /api/suivi/reservations`) renvoie désormais aussi `clientEmail` et `typeSalle`, pour pré-remplir le formulaire.
+- Une réservation **déjà payée** ou **déjà commencée / passée** n'est plus modifiable (`400`), comme pour le client ; le planning n'affiche alors pas le bouton « Modifier ».
+- Le planning (`GET /api/suivi/reservations`) renvoie désormais aussi `clientEmail`, `typeSalle` et `payee`.
