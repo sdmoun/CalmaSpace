@@ -137,3 +137,17 @@ Appliquée côté serveur sur **tous** les parcours de création et modification
   }
 ]
 ```
+
+## Règle — Type de salle / type de réservation
+
+Appliquée côté serveur (`ReservationValidator.validerTypeSalle`) à la création **et** à la modification, pour le client comme pour l'agent de suivi. Fixée dans le code (table `SALLES_AUTORISEES`).
+
+| Type de réservation | Box individuel | Salle de groupe | Salle de réunion | Salle de formation |
+|---|:-:|:-:|:-:|:-:|
+| Révision personnelle | ✅ | ✅ | ❌ | ❌ |
+| Tâche personnelle | ✅ | ✅ | ❌ | ❌ |
+| Réunion | ❌ | ✅ | ✅ | ❌ |
+| Formation de groupe | ❌ | ✅ | ❌ | ✅ |
+
+- Combinaison interdite → `400` : `"Une réservation « Formation de groupe » n'est pas possible dans la salle Box Alpha (Box individuel). Choisissez une salle de type « Salle de groupe » ou « Salle de formation »."`
+- Côté formulaire (page d'une salle), seuls les types possibles pour cette salle sont proposés.

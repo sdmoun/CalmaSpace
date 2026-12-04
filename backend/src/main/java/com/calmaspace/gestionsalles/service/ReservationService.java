@@ -181,6 +181,8 @@ public class ReservationService {
     ) {
         reservationValidator.validerCreneau(heureDebut, heureFin);
         Salle salle = trouverSalleActive(salleId);
+        // Le type de salle doit correspondre au type de réservation (ex. pas de formation dans un box)
+        reservationValidator.validerTypeSalle(nature, salle);
         // US5.4 : la salle doit être assez grande pour le groupe (contrôle côté serveur, pas seulement UI)
         reservationValidator.validerNombrePersonnes(nombrePersonnes, salle);
         verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, null);
@@ -211,6 +213,7 @@ public class ReservationService {
     ) {
         reservationValidator.validerCreneau(heureDebut, heureFin);
         Salle salle = trouverSalleActive(salleId);
+        reservationValidator.validerTypeSalle(nature, salle);
         reservationValidator.validerNombrePersonnes(nombrePersonnes, salle);
         verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, reservation.getId());
 

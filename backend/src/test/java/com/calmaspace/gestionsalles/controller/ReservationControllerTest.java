@@ -194,7 +194,7 @@ class ReservationControllerTest {
 
         // Fin <= début -> refusée (CA4)
         String bodyFinInvalide = """
-                {"salleId":%d,"date":"%s","heureDebut":"14:00","heureFin":"14:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                {"salleId":%d,"date":"%s","heureDebut":"14:00","heureFin":"14:00","nombrePersonnes":1,"nature":"REUNION"}
                 """.formatted(salleA.getId(), dateFuture);
 
         mockMvc.perform(post("/api/reservations")
@@ -405,7 +405,7 @@ class ReservationControllerTest {
                 4, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
 
         String body = """
-                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"12:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"12:00","nombrePersonnes":1,"nature":"REUNION"}
                 """.formatted(salleA.getId(), jour2);
 
         mockMvc.perform(post("/api/reservations")
@@ -450,7 +450,7 @@ class ReservationControllerTest {
                 4, StatutReservation.ANNULEE, NatureReservation.REUNION, false));
 
         String body = """
-                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"12:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"12:00","nombrePersonnes":1,"nature":"REUNION"}
                 """.formatted(salleA.getId(), dateFuture);
 
         mockMvc.perform(post("/api/reservations")
@@ -458,5 +458,61 @@ class ReservationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated());
+    }
+
+    // ---------- Type de salle / type de réservation ----------
+
+    @Test
+    void creerReservationClient_formationDeGroupeDansUnBox_estRefuseeAvecLesTypesAcceptes() throws Exception {
+        long avant = reservationRepository.count();
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"11:00","nombrePersonnes":1,"nature":"FORMATION_GROUPE"}
+                """.formatted(salleB.getId(), LocalDate.now().plusDays(20));
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("« Formation de groupe »")))
+                .andExpect(jsonPath("$.error", containsString("Box individuel")))
+                .andExpect(jsonPath("$.error", containsString("« Salle de groupe » ou « Salle de formation »")));
+
+        // Rien n'a été enregistré
+        assertThat(reservationRepository.count()).isEqualTo(avant);
+    }
+
+    @Test
+    void modifierReservationClient_versUnTypeIncompatibleAvecLaSalle_estRefusee() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(21);
+        Reservation existante = reservationRepository.save(new Reservation(
+                salleA, clientB, date, LocalTime.of(10, 0), LocalTime.of(11, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        // Même salle de réunion, mais la nature devient « Révision personnelle » -> refusé
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"11:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                """.formatted(salleA.getId(), date);
+
+        mockMvc.perform(put("/api/reservations/" + existante.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("« Révision personnelle »")));
+    }
+
+    @Test
+    void agentDeSuivi_estSoumisALaRegleDuTypeDeSalle() throws Exception {
+        String body = """
+                {"clientEmail":"clientA.res@test.com","salleId":%d,"date":"%s","heureDebut":"10:00","heureFin":"11:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                """.formatted(salleA.getId(), LocalDate.now().plusDays(22));
+
+        mockMvc.perform(post("/api/suivi/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("Salle de réunion")));
     }
 }

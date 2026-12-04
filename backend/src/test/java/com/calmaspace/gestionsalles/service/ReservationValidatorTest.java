@@ -1,5 +1,6 @@
 package com.calmaspace.gestionsalles.service;
 
+import com.calmaspace.gestionsalles.model.NatureReservation;
 import com.calmaspace.gestionsalles.model.Parametres;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -14,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalTime;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
@@ -148,5 +151,62 @@ class ReservationValidatorTest {
         assertThatThrownBy(() -> validator.validerNombrePersonnes(nombre, salleDe8))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(ReservationValidator.MESSAGE_NOMBRE_PERSONNES_INVALIDE);
+    }
+
+    // ---------- Type de salle / type de réservation ----------
+
+    /**
+     * Les 16 cases du tableau validé par l'équipe : true = autorisé, false = refusé.
+     * Si on change la règle, ce test doit être mis à jour en même temps (il documente la règle).
+     */
+    @ParameterizedTest(name = "{0} dans {1} -> {2}")
+    @CsvSource({
+            "REVISION_PERSONNELLE, BOX_INDIVIDUEL,     true",
+            "REVISION_PERSONNELLE, SALLE_DE_GROUPE,    true",
+            "REVISION_PERSONNELLE, SALLE_DE_REUNION,   false",
+            "REVISION_PERSONNELLE, SALLE_DE_FORMATION, false",
+            "TACHE_PERSONNELLE,    BOX_INDIVIDUEL,     true",
+            "TACHE_PERSONNELLE,    SALLE_DE_GROUPE,    true",
+            "TACHE_PERSONNELLE,    SALLE_DE_REUNION,   false",
+            "TACHE_PERSONNELLE,    SALLE_DE_FORMATION, false",
+            "REUNION,              BOX_INDIVIDUEL,     false",
+            "REUNION,              SALLE_DE_GROUPE,    true",
+            "REUNION,              SALLE_DE_REUNION,   true",
+            "REUNION,              SALLE_DE_FORMATION, false",
+            "FORMATION_GROUPE,     BOX_INDIVIDUEL,     false",
+            "FORMATION_GROUPE,     SALLE_DE_GROUPE,    true",
+            "FORMATION_GROUPE,     SALLE_DE_REUNION,   false",
+            "FORMATION_GROUPE,     SALLE_DE_FORMATION, true"
+    })
+    void validerTypeSalle_respecteLeTableauDeCompatibilite(NatureReservation nature, TypeSalle type, boolean autorise) {
+        Salle salle = new Salle("Salle Test", type, 10, Set.of());
+
+        assertThat(ReservationValidator.estCompatible(nature, type)).isEqualTo(autorise);
+        if (autorise) {
+            assertThatCode(() -> validator.validerTypeSalle(nature, salle)).doesNotThrowAnyException();
+        } else {
+            assertThatThrownBy(() -> validator.validerTypeSalle(nature, salle))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void validerTypeSalle_messageIndiqueLaSalleEtLesTypesAcceptes() {
+        Salle box = new Salle("Box Alpha", TypeSalle.BOX_INDIVIDUEL, 1, Set.of());
+
+        assertThatThrownBy(() -> validator.validerTypeSalle(NatureReservation.FORMATION_GROUPE, box))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Une réservation « Formation de groupe » n'est pas possible dans la salle "
+                        + "Box Alpha (Box individuel). "
+                        + "Choisissez une salle de type « Salle de groupe » ou « Salle de formation ».");
+    }
+
+    @Test
+    void validerTypeSalle_refuseNatureAbsente() {
+        Salle box = new Salle("Box Alpha", TypeSalle.BOX_INDIVIDUEL, 1, Set.of());
+
+        assertThatThrownBy(() -> validator.validerTypeSalle(null, box))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("La nature de la réservation est obligatoire.");
     }
 }

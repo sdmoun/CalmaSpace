@@ -1,12 +1,18 @@
 package com.calmaspace.gestionsalles.service;
 
+import com.calmaspace.gestionsalles.model.NatureReservation;
 import com.calmaspace.gestionsalles.model.Parametres;
 import com.calmaspace.gestionsalles.model.Salle;
+import com.calmaspace.gestionsalles.model.TypeSalle;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Validateur unique des règles de créneau horaire d'une réservation (US5.5, étendu par US5.1).
@@ -25,6 +31,28 @@ public class ReservationValidator {
             "Le nombre de participants doit être un entier supérieur ou égal à 1.";
 
     private static final DateTimeFormatter FORMAT_HEURE = DateTimeFormatter.ofPattern("HH:mm");
+
+    /**
+     * Règle « le type de salle doit correspondre au type de réservation ».
+     * Pour chaque type de réservation : les types de salle qui peuvent l'accueillir.
+     *
+     * <pre>
+     *                         Box indiv.  Groupe  Réunion  Formation
+     *  Révision personnelle      ✔          ✔        ✘        ✘
+     *  Tâche personnelle         ✔          ✔        ✘        ✘
+     *  Réunion                   ✘          ✔        ✔        ✘
+     *  Formation de groupe       ✘          ✔        ✘        ✔
+     * </pre>
+     *
+     * Fixée dans le code (décision de l'équipe). Pour la changer, modifier uniquement cette table.
+     * EnumMap/EnumSet : des Map/Set optimisés pour des clés d'enum.
+     */
+    private static final Map<NatureReservation, Set<TypeSalle>> SALLES_AUTORISEES = new EnumMap<>(Map.of(
+            NatureReservation.REVISION_PERSONNELLE, EnumSet.of(TypeSalle.BOX_INDIVIDUEL, TypeSalle.SALLE_DE_GROUPE),
+            NatureReservation.TACHE_PERSONNELLE,    EnumSet.of(TypeSalle.BOX_INDIVIDUEL, TypeSalle.SALLE_DE_GROUPE),
+            NatureReservation.REUNION,              EnumSet.of(TypeSalle.SALLE_DE_GROUPE, TypeSalle.SALLE_DE_REUNION),
+            NatureReservation.FORMATION_GROUPE,     EnumSet.of(TypeSalle.SALLE_DE_GROUPE, TypeSalle.SALLE_DE_FORMATION)
+    ));
 
     private final ParametresService parametresService;
 
@@ -84,6 +112,34 @@ public class ReservationValidator {
                     "Le nombre de participants (" + nombrePersonnes + ") dépasse la capacité de la salle "
                             + salle.getNom() + " : " + salle.getCapacite() + " "
                             + (salle.getCapacite() > 1 ? "personnes" : "personne") + " maximum."
+            );
+        }
+    }
+
+    /** Indique si une salle de ce type peut accueillir ce type de réservation (voir la table ci-dessus). */
+    public static boolean estCompatible(NatureReservation nature, TypeSalle typeSalle) {
+        return SALLES_AUTORISEES.getOrDefault(nature, Set.of()).contains(typeSalle);
+    }
+
+    /**
+     * Valide que le type de la salle correspond au type de réservation
+     * (ex. une formation de groupe est refusée dans un box individuel).
+     * Le message rappelle les types de salle acceptés pour que l'utilisateur sache quoi choisir.
+     */
+    public void validerTypeSalle(NatureReservation nature, Salle salle) {
+        if (nature == null) {
+            throw new IllegalArgumentException("La nature de la réservation est obligatoire.");
+        }
+        if (!estCompatible(nature, salle.getType())) {
+            // Liste lisible des types acceptés, ex. « Salle de groupe » ou « Salle de formation »
+            String typesAcceptes = SALLES_AUTORISEES.get(nature).stream()
+                    .map(type -> "« " + type.getLibelle() + " »")
+                    .reduce((a, b) -> a + " ou " + b)
+                    .orElse("");
+            throw new IllegalArgumentException(
+                    "Une réservation « " + nature.getLibelle() + " » n'est pas possible dans la salle "
+                            + salle.getNom() + " (" + salle.getType().getLibelle() + "). "
+                            + "Choisissez une salle de type " + typesAcceptes + "."
             );
         }
     }
