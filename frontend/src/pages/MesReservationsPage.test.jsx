@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import apiClient, { STORAGE_KEY } from "../api/client";
 import { AuthProvider } from "../context/AuthContext";
-import MesReservationsPage from "./MesReservationsPage";
+import MesReservationsPage, { estModifiable } from "./MesReservationsPage";
 
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal();
-  return { ...actual, default: { get: vi.fn() } };
+  return { ...actual, default: { get: vi.fn(), put: vi.fn() } };
 });
 
 describe("MesReservationsPage", () => {
@@ -111,5 +111,101 @@ describe("MesReservationsPage", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Erreur serveur.");
+  });
+
+  // ---------- US5.9 (GDS-448) : modifier une réservation ----------
+
+  // Dates lointaines pour que les tests ne deviennent pas « passés » avec le temps
+  const aVenirNonPayee = {
+    id: 1, salleId: 4, salleNom: "Salle Horizon", date: "2030-01-15",
+    heureDebut: "14:00:00", heureFin: "16:00:00", nature: "REUNION",
+    libelleNature: "Réunion", nombrePersonnes: 3, payee: false, prix: 50,
+  };
+  const aVenirPayee = { ...aVenirNonPayee, id: 2, salleNom: "Salle Zen", payee: true };
+  const sallesActives = [
+    { id: 4, nom: "Salle Horizon", type: "Salle de réunion", capacite: 8, equipements: [] },
+    { id: 5, nom: "Box Solo", type: "Box individuel", capacite: 1, equipements: [] },
+  ];
+
+  function simulerApi() {
+    apiClient.get.mockImplementation((url) =>
+      url === "/salles/actives"
+        ? Promise.resolve({ data: sallesActives })
+        : Promise.resolve({ data: { aVenir: [aVenirNonPayee, aVenirPayee], passees: [] } })
+    );
+  }
+
+  function afficher() {
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MesReservationsPage />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+  }
+
+  it("propose « Modifier » seulement pour les réservations à venir non payées (CA5)", async () => {
+    simulerApi();
+    afficher();
+
+    expect(await screen.findAllByRole("button", { name: /Modifier la réservation/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Modifier la réservation Salle Horizon/ })).toBeInTheDocument();
+    expect(screen.getByText("Payée : non modifiable")).toBeInTheDocument();
+  });
+
+  it("ouvre le formulaire pré-rempli, envoie un PUT puis affiche le succès et recharge la liste", async () => {
+    const user = userEvent.setup();
+    simulerApi();
+    apiClient.put.mockResolvedValue({ data: { ...aVenirNonPayee, heureFin: "15:00:00" } });
+    afficher();
+
+    await user.click(await screen.findByRole("button", { name: /Modifier la réservation Salle Horizon/ }));
+
+    // Formulaire pré-rempli avec la réservation actuelle
+    expect(await screen.findByRole("heading", { name: "Modifier la réservation" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Salle")).toHaveValue("4");
+    expect(screen.getByLabelText("Date")).toHaveValue("2030-01-15");
+    expect(screen.getByLabelText("Heure de début")).toHaveValue("14:00");
+    expect(screen.getByLabelText("Nombre de participants")).toHaveValue(3);
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REUNION");
+
+    // Le client raccourcit le créneau
+    await user.clear(screen.getByLabelText("Heure de fin"));
+    await user.type(screen.getByLabelText("Heure de fin"), "15:00");
+    await user.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+
+    expect(apiClient.put).toHaveBeenCalledWith("/reservations/1", {
+      salleId: 4, date: "2030-01-15", heureDebut: "14:00", heureFin: "15:00",
+      nombrePersonnes: 3, nature: "REUNION",
+    });
+    expect(await screen.findByText("Votre réservation a bien été modifiée.")).toHaveClass("success");
+    // La liste est rechargée après la modification (1er chargement + rechargement)
+    const appelsListe = apiClient.get.mock.calls.filter(([url]) => url === "/reservations/me");
+    expect(appelsListe).toHaveLength(2);
+  });
+
+  it("affiche le refus du serveur sans fermer le formulaire (CA4)", async () => {
+    const user = userEvent.setup();
+    simulerApi();
+    apiClient.put.mockRejectedValue({
+      response: { status: 409, data: { error: "La salle Salle Horizon est déjà réservée de 14:00 à 16:00." } },
+    });
+    afficher();
+
+    await user.click(await screen.findByRole("button", { name: /Modifier la réservation Salle Horizon/ }));
+    await user.click(await screen.findByRole("button", { name: "Enregistrer les modifications" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("déjà réservée");
+    expect(screen.getByRole("heading", { name: "Modifier la réservation" })).toBeInTheDocument();
+    expect(screen.queryByText(/bien été modifiée/)).not.toBeInTheDocument();
+  });
+
+  it("estModifiable : refuse une réservation payée ou déjà commencée", () => {
+    const maintenant = new Date("2030-01-15T14:30:00");
+    expect(estModifiable({ ...aVenirNonPayee, date: "2030-01-16" }, maintenant)).toBe(true);
+    expect(estModifiable({ ...aVenirNonPayee, date: "2030-01-16", payee: true }, maintenant)).toBe(false);
+    // Commencée à 14:00, il est 14:30
+    expect(estModifiable(aVenirNonPayee, maintenant)).toBe(false);
   });
 });

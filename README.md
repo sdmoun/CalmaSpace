@@ -151,3 +151,15 @@ Appliquée côté serveur (`ReservationValidator.validerTypeSalle`) à la créat
 
 - Combinaison interdite → `400` : `"Une réservation « Formation de groupe » n'est pas possible dans la salle Box Alpha (Box individuel). Choisissez une salle de type « Salle de groupe » ou « Salle de formation »."`
 - Côté formulaire (page d'une salle), seuls les types possibles pour cette salle sont proposés.
+
+## API — Modification d'une réservation par le client (US5.9 / GDS-448)
+
+### `PUT /api/reservations/{id}`
+- **Rôle requis** : `CLIENT`. Interface : page « Mes réservations » → bouton **Modifier** (onglet « À venir »).
+- **Corps** : `{"salleId":4,"date":"2030-01-15","heureDebut":"14:00","heureFin":"15:00","nombrePersonnes":3,"nature":"REUNION"}` (la salle peut changer).
+- **Règles** (côté serveur) :
+  - CA1 : uniquement ses propres réservations, sinon `403`.
+  - CA2 : mêmes règles qu'à la création : horaires d'ouverture, durée max, chevauchement + battement (`409`), capacité, type de salle.
+  - CA3 : la réservation n'entre pas en conflit avec sa propre ancienne version.
+  - CA4 : en cas de refus, la réservation reste inchangée.
+  - CA5 : une réservation **déjà payée** ou **déjà commencée / passée** n'est plus modifiable (`400`).

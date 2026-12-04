@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
+import ReservationForm from "../components/ReservationForm";
 
 function formatDate(dateStr) {
   if (!dateStr) return "-";
@@ -14,13 +15,26 @@ function formatTime(timeStr) {
   return timeStr.slice(0, 5);
 }
 
+// US5.9 CA5 : modifiable seulement si non payée et pas encore commencée.
+// (Simple confort d'affichage : le serveur refuse de toute façon les autres cas.)
+export function estModifiable(reservation, maintenant = new Date()) {
+  if (reservation.payee) return false;
+  const debut = new Date(`${reservation.date}T${formatTime(reservation.heureDebut)}`);
+  return debut > maintenant;
+}
+
 export default function MesReservationsPage() {
   const [reservations, setReservations] = useState({ aVenir: [], passees: [] });
   const [activeTab, setActiveTab] = useState("aVenir");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // US5.9 : réservation en cours de modification (null = aucun formulaire ouvert)
+  const [enModification, setEnModification] = useState(null);
+  const [salles, setSalles] = useState(null);
+  const [erreurSalles, setErreurSalles] = useState("");
 
-  useEffect(() => {
+  // Les setState sont faits dans les callbacks de la promesse (pas directement dans l'effet)
+  const chargerReservations = useCallback(() => {
     apiClient.get("/reservations/me")
       .then(({ data }) => {
         setReservations({
@@ -33,6 +47,20 @@ export default function MesReservationsPage() {
       })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    chargerReservations();
+  }, [chargerReservations]);
+
+  // Ouvre le formulaire de modification ; la liste des salles n'est chargée qu'une fois
+  const ouvrirModification = (reservation) => {
+    setEnModification(reservation);
+    if (salles) return;
+    setErreurSalles("");
+    apiClient.get("/salles/actives")
+      .then(({ data }) => setSalles(Array.isArray(data) ? data : []))
+      .catch(() => setErreurSalles("Impossible de charger la liste des salles."));
+  };
 
   const totalCount = reservations.aVenir.length + reservations.passees.length;
   const displayedList = activeTab === "aVenir" ? reservations.aVenir : reservations.passees;
@@ -49,6 +77,25 @@ export default function MesReservationsPage() {
         </div>
 
         {error && <p className="error" role="alert">{error}</p>}
+
+        {enModification && (
+          <section style={{ marginBottom: "1.5rem" }}>
+            {erreurSalles ? (
+              <p className="error" role="alert">{erreurSalles}</p>
+            ) : !salles ? (
+              <p>Chargement des salles...</p>
+            ) : (
+              // key : un nouveau formulaire (pré-rempli) pour chaque réservation modifiée
+              <ReservationForm
+                key={enModification.id}
+                reservation={enModification}
+                salles={salles}
+                onSuccess={chargerReservations}
+                onCancel={() => setEnModification(null)}
+              />
+            )}
+          </section>
+        )}
 
         {loading ? (
           <p role="status">Chargement de vos réservations...</p>
@@ -94,6 +141,7 @@ export default function MesReservationsPage() {
                       <th>Nature</th>
                       <th>Participants</th>
                       <th>Statut de paiement</th>
+                      {activeTab === "aVenir" && <th>Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -115,6 +163,24 @@ export default function MesReservationsPage() {
                             {reservation.payee ? "Payée" : "Non payée"}
                           </span>
                         </td>
+                        {activeTab === "aVenir" && (
+                          <td>
+                            {estModifiable(reservation) ? (
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                aria-label={`Modifier la réservation ${reservation.salleNom} du ${formatDate(reservation.date)}`}
+                                onClick={() => ouvrirModification(reservation)}
+                              >
+                                Modifier
+                              </button>
+                            ) : (
+                              <span className="subtitle">
+                                {reservation.payee ? "Payée : non modifiable" : "En cours"}
+                              </span>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
