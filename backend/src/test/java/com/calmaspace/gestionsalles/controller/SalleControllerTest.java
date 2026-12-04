@@ -213,6 +213,31 @@ class SalleControllerTest {
                 .andExpect(jsonPath("$.active").value(false));
     }
 
+    /**
+     * Régression : le formulaire React (ModifierSallePage) n'envoie PAS "active",
+     * car le statut se change via PATCH /{id}/statut. Ce corps doit être accepté (pas de "JSON mal formé").
+     */
+    @Test
+    @WithMockUser(roles = "GERANT")
+    void updateSalle_sansChampActive_commeLeFormulaire_retourne200() throws Exception {
+        Salle salleModifiee = new Salle("Salle Horizon", TypeSalle.SALLE_DE_REUNION, 12, Set.of("Tableau blanc"));
+        salleModifiee.setId(1L);
+        when(salleService.modifier(eq(1L), any(SalleRequest.class))).thenReturn(salleModifiee);
+
+        mockMvc.perform(put("/api/salles/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "nom": "Salle Horizon",
+                                  "type": "SALLE_DE_REUNION",
+                                  "capacite": 12,
+                                  "equipements": ["Tableau blanc"]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nom").value("Salle Horizon"));
+    }
+
     @Test
     @WithMockUser(roles = "GERANT")
     void updateSalle_nomDuplique_retourne409() throws Exception {

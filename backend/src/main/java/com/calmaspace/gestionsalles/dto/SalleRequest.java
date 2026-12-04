@@ -23,9 +23,10 @@ public record SalleRequest(
         @Min(value = 1, message = "La capacité doit être supérieure à 0")
         int capacite,
 
-        List<String> equipements,
-
-        boolean active
+        List<String> equipements
+        // Pas de champ "active" : le statut se change uniquement via PATCH /api/salles/{id}/statut,
+        // qui vérifie d'abord les réservations futures. (Un "boolean" absent du JSON ferait
+        // d'ailleurs échouer Jackson 3 avec "corps JSON mal formé".)
 ) {
 
     /**

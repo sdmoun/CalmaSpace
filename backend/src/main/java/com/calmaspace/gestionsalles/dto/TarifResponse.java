@@ -16,19 +16,10 @@ public record TarifResponse(
     public static TarifResponse from(TarifSalle tarif) {
         return new TarifResponse(
                 tarif.getTypeSalle(),
-                formatType(tarif.getTypeSalle()),
+                tarif.getTypeSalle().getLibelle(),
                 tarif.getTarifHoraire(),
                 tarif.getTarifJournalier(),
                 "TND"
         );
-    }
-
-    private static String formatType(TypeSalle type) {
-        return switch (type) {
-            case BOX_INDIVIDUEL -> "Box individuel";
-            case SALLE_DE_GROUPE -> "Salle de groupe";
-            case SALLE_DE_REUNION -> "Salle de réunion";
-            case SALLE_DE_FORMATION -> "Salle de formation";
-        };
     }
 }

@@ -1,5 +1,7 @@
 package com.calmaspace.gestionsalles.controller;
 
+import com.calmaspace.gestionsalles.dto.CreerSalleRequest;
+import com.calmaspace.gestionsalles.dto.ReferentielSalleResponse;
 import com.calmaspace.gestionsalles.dto.SalleRequest;
 import com.calmaspace.gestionsalles.dto.SalleDetailsResponse;
 import com.calmaspace.gestionsalles.dto.SalleResponse;
@@ -9,6 +11,7 @@ import com.calmaspace.gestionsalles.dto.ReservationSalleResponse;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.service.SalleService;
+import com.calmaspace.gestionsalles.service.SalleValidator;
 import com.calmaspace.gestionsalles.service.TarifService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -24,7 +27,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.net.URI;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -88,6 +93,15 @@ public class SalleController {
     }
 
     /**
+     * US3.1 / GDS-69 : types de salles et équipements possibles, pour le formulaire d'ajout.
+     */
+    @GetMapping("/referentiel")
+    @PreAuthorize("hasRole('GERANT')")
+    public ResponseEntity<ReferentielSalleResponse> getReferentiel() {
+        return ResponseEntity.ok(ReferentielSalleResponse.depuisEnums());
+    }
+
+    /**
      * Retourne les informations d'une salle par son identifiant.
      */
     @GetMapping("/{id}")
@@ -139,9 +153,21 @@ public class SalleController {
         return ResponseEntity.ok(salleService.reservationsFuturesConfirmees(id));
     }
 
+    /**
+     * US3.1 : ajout d'une salle par le gérant.
+     * La validation a lieu ICI, avant le service : une donnée invalide n'atteint jamais la base.
+     */
     @PostMapping
     @PreAuthorize("hasRole('GERANT')")
-    public ResponseEntity<Void> createSalle() {
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+    public ResponseEntity<SalleResponse> createSalle(@RequestBody CreerSalleRequest request) {
+        SalleValidator.SalleValidee donnees = SalleValidator.valider(request);
+        Salle creee = salleService.creer(donnees);
+
+        // 201 Created + en-tête Location indiquant l'URL de la nouvelle salle
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(creee.getId())
+                .toUri();
+        return ResponseEntity.created(location).body(SalleResponse.from(creee));
     }
 }

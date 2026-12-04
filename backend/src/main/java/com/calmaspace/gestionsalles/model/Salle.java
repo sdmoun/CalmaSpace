@@ -11,9 +11,12 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -29,6 +32,17 @@ public class Salle {
 
     @Column(nullable = false, unique = true)
     private String nom;
+
+    /*
+     * US3.1 (CA3) : version "normalisée" du nom (espaces superflus retirés, minuscules).
+     * L'index UNIQUE sur cette colonne garantit EN BASE que "Salle A", "salle a" et " Salle A "
+     * ne peuvent pas coexister, quelle que soit la collation du SGBD (MySQL, H2...).
+     * Elle est calculée automatiquement par majNomNormalise() avant chaque insertion/mise à jour.
+     * nullable = true uniquement pour que Hibernate puisse ajouter la colonne sur une base MySQL
+     * existante ; NomSalleNormaliseInitializer remplit ensuite les anciennes lignes au démarrage.
+     */
+    @Column(name = "nom_normalise", unique = true)
+    private String nomNormalise;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -62,6 +76,32 @@ public class Salle {
         this.capacite = capacite;
         this.equipements = equipements != null ? new HashSet<>(equipements) : new HashSet<>();
         this.active = true;
+    }
+
+    /**
+     * Normalise un nom de salle pour la comparaison d'unicité :
+     * espaces au début/fin retirés, espaces internes multiples réduits à un seul, minuscules.
+     * Exemple : "  Salle   A " devient "salle a".
+     */
+    public static String normaliserNom(String nom) {
+        if (nom == null) {
+            return null;
+        }
+        return nom.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Recalcule nomNormalise à partir du nom. Appelée automatiquement par JPA
+     * juste avant un INSERT (@PrePersist) ou un UPDATE (@PreUpdate).
+     */
+    @PrePersist
+    @PreUpdate
+    public void majNomNormalise() {
+        this.nomNormalise = normaliserNom(this.nom);
+    }
+
+    public String getNomNormalise() {
+        return nomNormalise;
     }
 
     public Long getId() {

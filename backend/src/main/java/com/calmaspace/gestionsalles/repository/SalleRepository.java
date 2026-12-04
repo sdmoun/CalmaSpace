@@ -59,6 +59,21 @@ public interface SalleRepository extends JpaRepository<Salle, Long> {
     );
 
     /**
+     * Salles dont le nom normalisé n'a pas encore été calculé (données antérieures à US3.1).
+     */
+    List<Salle> findByNomNormaliseIsNull();
+
+    /**
+     * Vérifie si une salle porte déjà ce nom normalisé (voir {@link Salle#normaliserNom(String)}).
+     */
+    boolean existsByNomNormalise(String nomNormalise);
+
+    /**
+     * Vérifie si une AUTRE salle (d'identifiant différent) porte déjà ce nom normalisé.
+     */
+    boolean existsByNomNormaliseAndIdNot(String nomNormalise, Long id);
+
+    /**
      * Charge une salle en posant un verrou pessimiste exclusif (SELECT ... FOR UPDATE) sur sa
      * ligne, afin de sérialiser les créations/modifications de réservation concurrentes sur
      * cette même salle (US5.3 CA3). Les autres salles ne sont pas affectées par ce verrou.

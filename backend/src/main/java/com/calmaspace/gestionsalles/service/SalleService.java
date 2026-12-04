@@ -9,6 +9,7 @@ import com.calmaspace.gestionsalles.model.StatutReservation;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
 import com.calmaspace.gestionsalles.repository.ReservationRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -125,6 +126,33 @@ public class SalleService {
     }
 
     /**
+     * US3.1 / GDS-73 : enregistre une nouvelle salle, active, donc immédiatement proposée à la réservation.
+     * Reçoit uniquement des données déjà validées par {@link SalleValidator}.
+     *
+     * @throws NomSalleDejaUtiliseException si une salle (active ou non) porte déjà ce nom,
+     *         sans tenir compte de la casse ni des espaces superflus.
+     */
+    @Transactional
+    public Salle creer(SalleValidator.SalleValidee donnees) {
+        String messageDoublon = "Une salle porte déjà ce nom : " + donnees.nom();
+
+        // 1re protection : vérification avant insertion, pour un message clair dans le cas courant
+        if (salleRepository.existsByNomNormalise(Salle.normaliserNom(donnees.nom()))) {
+            throw new NomSalleDejaUtiliseException(messageDoublon);
+        }
+
+        Salle salle = new Salle(donnees.nom(), donnees.type(), donnees.capacite(), donnees.equipements());
+        try {
+            // saveAndFlush envoie l'INSERT tout de suite, pour attraper ici une éventuelle violation de contrainte
+            return salleRepository.saveAndFlush(salle);
+        } catch (DataIntegrityViolationException ex) {
+            // 2e protection : deux ajouts simultanés du même nom passent tous deux la vérification
+            // ci-dessus ; l'index UNIQUE de la base refuse alors le second.
+            throw new NomSalleDejaUtiliseException(messageDoublon);
+        }
+    }
+
+    /**
      * Met à jour les caractéristiques d'une salle existante en vérifiant l'unicité du nom.
      */
     @Transactional
@@ -133,7 +161,8 @@ public class SalleService {
                 .orElseThrow(() -> new SalleIntrouvableException("Salle introuvable"));
 
         String nomNettoye = request.nom().trim();
-        if (salleRepository.existsByNomIgnoreCaseAndIdNot(nomNettoye, id)) {
+        // US3.1 : même règle d'unicité que l'ajout (casse et espaces ignorés), alignée sur l'index UNIQUE
+        if (salleRepository.existsByNomNormaliseAndIdNot(Salle.normaliserNom(nomNettoye), id)) {
             throw new NomSalleDejaUtiliseException("Une salle porte déjà ce nom");
         }
 

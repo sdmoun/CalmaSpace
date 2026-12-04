@@ -40,14 +40,7 @@ public record SalleResponse(
     }
 
     private static String formatType(TypeSalle type) {
-        if (type == null) {
-            return "";
-        }
-        return switch (type) {
-            case BOX_INDIVIDUEL -> "Box individuel";
-            case SALLE_DE_GROUPE -> "Salle de groupe";
-            case SALLE_DE_REUNION -> "Salle de réunion";
-            case SALLE_DE_FORMATION -> "Salle de formation";
-        };
+        // Le libellé est défini une seule fois, dans l'enum TypeSalle
+        return type == null ? "" : type.getLibelle();
     }
 }
