@@ -119,6 +119,8 @@ public class ReservationService {
         if (!reservation.getClient().getId().equals(client.getId())) {
             throw new AccessDeniedException("Vous ne pouvez pas modifier la réservation d'un autre client.");
         }
+        // US5.9 CA5 : seules les réservations à venir et non payées sont modifiables par le client
+        verifierModifiableParLeClient(reservation, LocalDateTime.now());
         return modifierReservation(
                 reservation,
                 client,
@@ -129,6 +131,24 @@ public class ReservationService {
                 request.nombrePersonnes(),
                 request.nature()
         );
+    }
+
+    /**
+     * US5.9 CA5 : un client ne peut plus modifier une réservation déjà payée (le prix pourrait
+     * changer après le paiement) ni une réservation déjà commencée ou passée.
+     * {@code maintenant} est passé en paramètre (et non lu ici) pour pouvoir tester la règle
+     * avec une heure fixe.
+     */
+    void verifierModifiableParLeClient(Reservation reservation, LocalDateTime maintenant) {
+        if (reservation.isPayee()) {
+            throw new IllegalArgumentException(
+                    "Cette réservation est déjà payée : elle ne peut plus être modifiée.");
+        }
+        LocalDateTime debut = LocalDateTime.of(reservation.getDate(), reservation.getHeureDebut());
+        if (!debut.isAfter(maintenant)) {
+            throw new IllegalArgumentException(
+                    "Cette réservation a déjà commencé ou est passée : elle ne peut plus être modifiée.");
+        }
     }
 
     /**

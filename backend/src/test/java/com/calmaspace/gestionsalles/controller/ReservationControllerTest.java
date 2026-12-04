@@ -621,4 +621,47 @@ class ReservationControllerTest {
         assertThat(enBase.getHeureFin()).isEqualTo(LocalTime.of(14, 30));
         assertThat(enBase.getNombrePersonnes()).isEqualTo(5);
     }
+
+    @Test
+    void modifierReservationClient_dejaPayee_estRefuseeEtInchangee() throws Exception {
+        // CA5 : une réservation payée n'est plus modifiable (dernier paramètre = payee)
+        LocalDate date = LocalDate.now().plusDays(27);
+        Reservation payee = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, true));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"13:00","heureFin":"14:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), date);
+
+        mockMvc.perform(put("/api/reservations/" + payee.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("déjà payée")));
+
+        verifierInchangee(payee);
+    }
+
+    @Test
+    void modifierReservationClient_dejaPassee_estRefuseeEtInchangee() throws Exception {
+        // CA5 : une réservation d'hier n'est plus modifiable, même vers une date future
+        Reservation passee = reservationRepository.save(new Reservation(
+                salleA, clientA, LocalDate.now().minusDays(1), LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"13:00","heureFin":"14:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), LocalDate.now().plusDays(28));
+
+        mockMvc.perform(put("/api/reservations/" + passee.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("passée")));
+
+        verifierInchangee(passee);
+    }
 }
