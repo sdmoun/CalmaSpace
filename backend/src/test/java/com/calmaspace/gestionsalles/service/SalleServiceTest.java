@@ -158,7 +158,9 @@ class SalleServiceTest {
         assertThat(modifiee.getType()).isEqualTo(TypeSalle.SALLE_DE_REUNION);
         assertThat(modifiee.getCapacite()).isEqualTo(10);
         assertThat(modifiee.getEquipements()).containsExactlyInAnyOrder("Vidéoprojecteur", "Tableau blanc");
-        assertThat(modifiee.isActive()).isFalse();
+        // Le statut ne se change plus via modifier() : il passe par changerStatut() (PATCH /{id}/statut),
+        // qui vérifie d'abord les réservations futures. La requête envoie active=false, la salle reste active.
+        assertThat(modifiee.isActive()).isTrue();
     }
 
     @Test
