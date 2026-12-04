@@ -1,23 +1,32 @@
 package com.calmaspace.gestionsalles.config;
 
+import com.calmaspace.gestionsalles.model.ModePaiement;
 import com.calmaspace.gestionsalles.model.NatureReservation;
+import com.calmaspace.gestionsalles.model.RecuPaiement;
 import com.calmaspace.gestionsalles.model.Reservation;
 import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.StatutReservation;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.model.User;
+import com.calmaspace.gestionsalles.repository.RecuPaiementRepository;
 import com.calmaspace.gestionsalles.repository.ReservationRepository;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
+import com.calmaspace.gestionsalles.repository.TarifSalleRepository;
 import com.calmaspace.gestionsalles.repository.UserRepository;
+import com.calmaspace.gestionsalles.service.CalculateurPrix;
 import com.calmaspace.gestionsalles.service.ParametresService;
 import com.calmaspace.gestionsalles.service.TarifService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
@@ -34,6 +43,9 @@ public class DataSeeder implements CommandLineRunner {
     private final PasswordEncoder passwordEncoder;
     private final TarifService tarifService;
     private final ParametresService parametresService;
+    private final RecuPaiementRepository recuPaiementRepository;
+    private final TarifSalleRepository tarifSalleRepository;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     public void run(String... args) {
@@ -45,6 +57,43 @@ public class DataSeeder implements CommandLineRunner {
         tarifService.initialiserTarifsDeDemonstrationManquants();
         parametresService.initialiserParDefautSiVide();
         seedSallesEtReservations(client);
+        seedRecusDesReservationsPayees(client);
+    }
+
+    /**
+     * US6.6 : les réservations de démonstration marquées « payées » n'avaient pas de reçu,
+     * donc le client ne pouvait ni l'afficher, ni l'imprimer, ni le télécharger.
+     * On crée le reçu manquant (une seule fois : si le reçu existe déjà, on ne fait rien).
+     * Limité au client de démonstration : les vrais paiements passent par l'agent de paiement.
+     */
+    private void seedRecusDesReservationsPayees(User client) {
+        if (client == null) {
+            return;
+        }
+        // Transaction : nécessaire pour lire le client et la salle de chaque réservation
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                reservationRepository.findByClientIdWithSalle(client.getId()).stream()
+                        .filter(Reservation::isPayee)
+                        .filter(reservation -> recuPaiementRepository.findByReservationId(reservation.getId()).isEmpty())
+                        .forEach(this::creerRecuDeDemonstration));
+    }
+
+    private void creerRecuDeDemonstration(Reservation reservation) {
+        tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType()).ifPresent(tarif -> {
+            LocalDateTime debut = LocalDateTime.of(reservation.getDate(), reservation.getHeureDebut());
+            // Réservation passée : payée à son début ; à venir : payée aujourd'hui (date jamais dans le futur)
+            LocalDateTime dateEmission = debut.isBefore(LocalDateTime.now()) ? debut : LocalDateTime.now();
+            // Même forme que les vrais numéros (REC-AAAAMMJJ-XXXXXXXX), unique grâce à l'id de la réservation
+            String numero = "REC-" + dateEmission.format(DateTimeFormatter.ofPattern("yyyyMMdd"))
+                    + "-DEMO" + String.format("%04d", reservation.getId());
+            recuPaiementRepository.save(new RecuPaiement(
+                    numero,
+                    dateEmission,
+                    reservation,
+                    CalculateurPrix.calculer(reservation.getHeureDebut(), reservation.getHeureFin(), tarif).prix(),
+                    ModePaiement.ESPECES
+            ));
+        });
     }
 
     private User seedUser(String email, String nom, String prenom, Role role) {
