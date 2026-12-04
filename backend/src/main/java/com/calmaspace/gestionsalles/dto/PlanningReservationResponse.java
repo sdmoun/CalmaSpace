@@ -1,0 +1,23 @@
+package com.calmaspace.gestionsalles.dto;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+
+/**
+ * Ligne du planning du jour vu par l'agent de suivi (US5.4 CA4) :
+ * une réservation avec sa salle, son créneau, sa nature, le client et le nombre de participants.
+ */
+public record PlanningReservationResponse(
+        Long id,
+        Long salleId,
+        String salleNom,
+        int salleCapacite,
+        LocalDate date,
+        LocalTime heureDebut,
+        LocalTime heureFin,
+        String nature,
+        String libelleNature,
+        int nombrePersonnes,
+        String client
+) {
+}

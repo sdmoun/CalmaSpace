@@ -92,6 +92,7 @@ export default function MesReservationsPage() {
                       <th>Date</th>
                       <th>Créneau</th>
                       <th>Nature</th>
+                      <th>Participants</th>
                       <th>Statut de paiement</th>
                     </tr>
                   </thead>
@@ -104,6 +105,7 @@ export default function MesReservationsPage() {
                           {formatTime(reservation.heureDebut)} - {formatTime(reservation.heureFin)}
                         </td>
                         <td>{reservation.libelleNature || reservation.nature}</td>
+                        <td>{reservation.nombrePersonnes}</td>
                         <td>
                           <span
                             className={`status-badge ${

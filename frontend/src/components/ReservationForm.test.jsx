@@ -127,4 +127,95 @@ describe("ReservationForm", () => {
     expect(recap).toHaveTextContent("Réunion");
     expect(recap).toHaveTextContent("50 DT");
   });
+
+  // ---------- US5.4 : réservation de groupe ----------
+
+  function remplirCreneau() {
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText("Heure de début"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "11:00" } });
+  }
+
+  it.each(["0", "-2", "2.5", ""])(
+    "bloque côté formulaire un nombre de participants invalide (%s) (US5.4 CA3)",
+    (valeur) => {
+      render(<ReservationForm salleId={6} />);
+      remplirCreneau();
+      fireEvent.change(screen.getByLabelText("Nombre de participants"), { target: { value: valeur } });
+
+      // fireEvent.submit contourne la validation native du navigateur (min/step/required)
+      // pour vérifier le garde-fou JavaScript du formulaire.
+      fireEvent.submit(screen.getByRole("button", { name: "Confirmer la réservation" }).closest("form"));
+
+      expect(apiClient.post).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Le nombre de participants doit être un entier supérieur ou égal à 1."
+      );
+    }
+  );
+
+  it("déclare le champ comme entier >= 1 pour la validation native du navigateur (US5.4 CA1 + CA3)", () => {
+    render(<ReservationForm salleId={6} />);
+    const champ = screen.getByLabelText("Nombre de participants");
+    expect(champ).toHaveAttribute("type", "number");
+    expect(champ).toHaveAttribute("min", "1");
+    expect(champ).toHaveAttribute("step", "1");
+    expect(champ).toBeRequired();
+  });
+
+  it("envoie le nombre de participants et l'affiche dans le récapitulatif (US5.4 CA1 + CA4)", async () => {
+    apiClient.post.mockResolvedValue({
+      data: {
+        id: 11,
+        salleId: 6,
+        salleNom: "Salle Zen",
+        date: "2026-12-20",
+        heureDebut: "09:00:00",
+        heureFin: "11:00:00",
+        nature: "FORMATION_GROUPE",
+        libelleNature: "Formation de groupe",
+        nombrePersonnes: 6,
+        payee: false,
+        prix: 50,
+      },
+    });
+
+    render(<ReservationForm salleId={6} />);
+    remplirCreneau();
+    fireEvent.change(screen.getByLabelText("Nombre de participants"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Nature de la réservation"), {
+      target: { value: "FORMATION_GROUPE" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/reservations",
+      expect.objectContaining({ nombrePersonnes: 6, nature: "FORMATION_GROUPE" })
+    );
+    const recap = await screen.findByRole("status", { name: "Récapitulatif de la réservation" });
+    expect(recap).toHaveTextContent("Participants : 6");
+  });
+
+  it("affiche le refus du serveur quand le groupe dépasse la capacité (US5.4 CA2)", async () => {
+    apiClient.post.mockRejectedValue({
+      response: {
+        status: 400,
+        data: {
+          error: "Le nombre de participants (9) dépasse la capacité de la salle Salle Zen : 8 personnes maximum.",
+        },
+      },
+    });
+
+    render(<ReservationForm salleId={6} />);
+    remplirCreneau();
+    fireEvent.change(screen.getByLabelText("Nombre de participants"), { target: { value: "9" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    const alerte = await screen.findByRole("alert");
+    expect(alerte).toHaveTextContent("8 personnes maximum");
+    // Le client peut corriger le nombre sans tout ressaisir
+    expect(screen.getByLabelText("Nombre de participants")).toHaveValue(9);
+  });
 });

@@ -8,6 +8,17 @@ const NATURES = [
   { value: "FORMATION_GROUPE", label: "Formation de groupe" },
 ];
 
+// Même message que le backend (US5.4 CA3)
+const MESSAGE_NOMBRE_PERSONNES =
+  "Le nombre de participants doit être un entier supérieur ou égal à 1.";
+
+// Un champ <input type="number"> renvoie une chaîne : "2.5", "" ou "0" doivent être refusés.
+function estEntierPositif(valeur) {
+  if (String(valeur).trim() === "") return false;
+  const nombre = Number(valeur);
+  return Number.isInteger(nombre) && nombre >= 1;
+}
+
 function formatDate(dateStr) {
   if (!dateStr) return "-";
   const [year, month, day] = dateStr.split("-");
@@ -46,7 +57,12 @@ export default function ReservationForm({
       return;
     }
 
-    // Contrôle préventif côté formulaire (ne remplace pas la validation serveur)
+    // Contrôles préventifs côté formulaire (ne remplacent pas la validation serveur)
+    if (!estEntierPositif(nombrePersonnes)) {
+      setError(MESSAGE_NOMBRE_PERSONNES);
+      return;
+    }
+
     if (heureDebut && heureFin && heureFin <= heureDebut) {
       setError("L'heure de fin doit être postérieure à l'heure de début.");
       return;
@@ -94,6 +110,7 @@ export default function ReservationForm({
             <li><strong>Date :</strong> {formatDate(recap.date)}</li>
             <li><strong>Créneau :</strong> {formatTime(recap.heureDebut)} - {formatTime(recap.heureFin)}</li>
             <li><strong>Nature :</strong> {recap.libelleNature || recap.nature}</li>
+            <li><strong>Participants :</strong> {recap.nombrePersonnes}</li>
             <li><strong>Prix :</strong> {Number(recap.prix ?? 0).toLocaleString("fr-TN")} DT</li>
           </ul>
         </section>
@@ -154,10 +171,11 @@ export default function ReservationForm({
           />
         </label>
         <label>
-          Personnes
+          Nombre de participants
           <input
             type="number"
             min="1"
+            step="1"
             required
             value={nombrePersonnes}
             onChange={(e) => setNombrePersonnes(e.target.value)}

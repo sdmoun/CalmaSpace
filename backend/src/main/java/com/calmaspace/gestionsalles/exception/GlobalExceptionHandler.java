@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import tools.jackson.databind.exc.MismatchedInputException;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -43,11 +45,32 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(body);
     }
 
-    /** JSON illisible (syntaxe cassée, liste attendue mais texte reçu...) : 400 au lieu d'une erreur 500. */
+    /**
+     * JSON illisible : 400 au lieu d'une erreur 500. Deux cas :
+     * <ul>
+     *   <li>un champ a le mauvais format (ex. "nombrePersonnes": 2.5 alors qu'un entier est attendu,
+     *       US5.4 CA3) : on renvoie le champ fautif dans "fields", au même format que les erreurs
+     *       de validation, pour que le formulaire affiche le message sous ce champ ;</li>
+     *   <li>la syntaxe JSON elle-même est cassée (US3.1) : message général, sans "fields".</li>
+     * </ul>
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, String>> handleJsonIllisible(HttpMessageNotReadableException ex) {
-        return ResponseEntity.badRequest()
-                .body(Map.of("error", "Requête invalide : le corps JSON est mal formé"));
+    public ResponseEntity<Map<String, Object>> handleMessageNotReadable(HttpMessageNotReadableException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "Requête invalide : le corps JSON est mal formé");
+
+        if (ex.getMostSpecificCause() instanceof MismatchedInputException mismatch && !mismatch.getPath().isEmpty()) {
+            // Le dernier élément du chemin est le nom du champ JSON concerné
+            String champ = mismatch.getPath().get(mismatch.getPath().size() - 1).getPropertyName();
+            if (champ != null) {
+                String message = "nombrePersonnes".equals(champ)
+                        ? "Le nombre de participants doit être un entier supérieur ou égal à 1."
+                        : "Format invalide pour ce champ.";
+                body.put("error", "Requête invalide : un ou plusieurs champs ont un format incorrect.");
+                body.put("fields", Map.of(champ, message));
+            }
+        }
+        return ResponseEntity.badRequest().body(body);
     }
 
     @ExceptionHandler(EmailAlreadyUsedException.class)

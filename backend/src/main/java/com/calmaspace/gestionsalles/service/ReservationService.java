@@ -3,6 +3,7 @@ package com.calmaspace.gestionsalles.service;
 import com.calmaspace.gestionsalles.dto.AgentReservationRequest;
 import com.calmaspace.gestionsalles.dto.ClientReservationItemResponse;
 import com.calmaspace.gestionsalles.dto.ClientReservationsResponse;
+import com.calmaspace.gestionsalles.dto.PlanningReservationResponse;
 import com.calmaspace.gestionsalles.dto.ReservationRequest;
 import com.calmaspace.gestionsalles.exception.CreneauIndisponibleException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
@@ -180,6 +181,8 @@ public class ReservationService {
     ) {
         reservationValidator.validerCreneau(heureDebut, heureFin);
         Salle salle = trouverSalleActive(salleId);
+        // US5.4 : la salle doit être assez grande pour le groupe (contrôle côté serveur, pas seulement UI)
+        reservationValidator.validerNombrePersonnes(nombrePersonnes, salle);
         verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, null);
 
         Reservation reservation = new Reservation(
@@ -208,6 +211,7 @@ public class ReservationService {
     ) {
         reservationValidator.validerCreneau(heureDebut, heureFin);
         Salle salle = trouverSalleActive(salleId);
+        reservationValidator.validerNombrePersonnes(nombrePersonnes, salle);
         verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, reservation.getId());
 
         reservation.setClient(client);
@@ -219,6 +223,39 @@ public class ReservationService {
         reservation.setNature(nature);
 
         return toItemResponse(reservationRepository.save(reservation));
+    }
+
+    /**
+     * Planning d'une journée pour l'agent de suivi (US5.4 CA4) : toutes les réservations non
+     * annulées du jour, triées par salle puis par heure de début, avec le nombre de participants.
+     */
+    @Transactional(readOnly = true)
+    public List<PlanningReservationResponse> getPlanning(LocalDate date) {
+        return reservationRepository.findPlanningDuJour(date).stream()
+                .map(this::toPlanningResponse)
+                .toList();
+    }
+
+    private PlanningReservationResponse toPlanningResponse(Reservation reservation) {
+        NatureReservation nature = reservation.getNature() != null
+                ? reservation.getNature()
+                : NatureReservation.REVISION_PERSONNELLE;
+        User client = reservation.getClient();
+        String nomClient = ((client.getPrenom() != null ? client.getPrenom() : "") + " "
+                + (client.getNom() != null ? client.getNom() : "")).trim();
+        return new PlanningReservationResponse(
+                reservation.getId(),
+                reservation.getSalle().getId(),
+                reservation.getSalle().getNom(),
+                reservation.getSalle().getCapacite(),
+                reservation.getDate(),
+                reservation.getHeureDebut(),
+                reservation.getHeureFin(),
+                nature.name(),
+                nature.getLibelle(),
+                reservation.getNombrePersonnes(),
+                nomClient.isEmpty() ? client.getEmail() : nomClient
+        );
     }
 
     private User trouverUtilisateurParEmail(String email) {
@@ -299,6 +336,7 @@ public class ReservationService {
                 reservation.getHeureFin(),
                 nature.name(),
                 nature.getLibelle(),
+                reservation.getNombrePersonnes(),
                 reservation.isPayee(),
                 calculerPrix(reservation)
         );

@@ -37,6 +37,7 @@ describe("MesReservationsPage", () => {
             heureFin: "16:00:00",
             nature: "REUNION",
             libelleNature: "Réunion",
+            nombrePersonnes: 7,
             payee: false,
           },
         ],
@@ -69,6 +70,9 @@ describe("MesReservationsPage", () => {
     expect(screen.getByText("14:00 - 16:00")).toBeInTheDocument();
     expect(screen.getByText("Réunion")).toBeInTheDocument();
     expect(screen.getByText("Non payée")).toBeInTheDocument();
+    // US5.4 CA4 : le nombre de participants est visible
+    expect(screen.getByRole("columnheader", { name: "Participants" })).toBeInTheDocument();
+    expect(screen.getByText("7")).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: /Passées/ }));
 

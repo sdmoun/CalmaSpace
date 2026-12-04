@@ -23,7 +23,7 @@ public record ReservationRequest(
         @NotNull(message = "L'heure de fin est obligatoire.")
         LocalTime heureFin,
 
-        @Min(value = 1, message = "Le nombre de personnes doit être au moins 1.")
+        @Min(value = 1, message = "Le nombre de participants doit être un entier supérieur ou égal à 1.")
         int nombrePersonnes,
 
         @NotNull(message = "La nature de la réservation est obligatoire.")
