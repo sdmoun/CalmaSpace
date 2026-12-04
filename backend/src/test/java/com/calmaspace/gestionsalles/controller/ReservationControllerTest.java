@@ -133,9 +133,11 @@ class ReservationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.aVenir", hasSize(2)))
                 .andExpect(jsonPath("$.aVenir[0].salleNom").value("Box Test B"))
+                .andExpect(jsonPath("$.aVenir[0].typeSalle").value("Box individuel"))
                 .andExpect(jsonPath("$.aVenir[0].libelleNature").value("Révision personnelle"))
                 .andExpect(jsonPath("$.aVenir[0].payee").value(true))
                 .andExpect(jsonPath("$.aVenir[1].salleNom").value("Salle Test A"))
+                .andExpect(jsonPath("$.aVenir[1].typeSalle").value("Salle de réunion"))
                 .andExpect(jsonPath("$.aVenir[1].payee").value(false))
                 .andExpect(jsonPath("$.passees", hasSize(2)))
                 .andExpect(jsonPath("$.passees[0].libelleNature").value("Formation de groupe"))
@@ -514,5 +516,154 @@ class ReservationControllerTest {
                         .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", containsString("Salle de réunion")));
+    }
+
+    // ---------- US5.9 (GDS-448) : le client modifie sa réservation ----------
+
+    /** Relit la réservation en base pour vérifier qu'un refus ne l'a pas modifiée (CA4). */
+    private void verifierInchangee(Reservation avant) {
+        Reservation enBase = reservationRepository.findById(avant.getId()).orElseThrow();
+        assertThat(enBase.getDate()).isEqualTo(avant.getDate());
+        assertThat(enBase.getHeureDebut()).isEqualTo(avant.getHeureDebut());
+        assertThat(enBase.getHeureFin()).isEqualTo(avant.getHeureFin());
+        assertThat(enBase.getNombrePersonnes()).isEqualTo(avant.getNombrePersonnes());
+        assertThat(enBase.getClient().getId()).isEqualTo(avant.getClient().getId());
+    }
+
+    @Test
+    void modifierReservationClient_reservationDUnAutreClient_estRefuseeEn403EtInchangee() throws Exception {
+        // CA1 : clientA tente de modifier la réservation de clientB
+        LocalDate date = LocalDate.now().plusDays(23);
+        Reservation deB = reservationRepository.save(new Reservation(
+                salleA, clientB, date, LocalTime.of(10, 0), LocalTime.of(11, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"14:00","heureFin":"15:00","nombrePersonnes":3,"nature":"REUNION"}
+                """.formatted(salleA.getId(), date);
+
+        mockMvc.perform(put("/api/reservations/" + deB.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+
+        verifierInchangee(deB); // CA4
+    }
+
+    @Test
+    void modifierReservationClient_versUnCreneauDejaPrisParUneAutreReservation_estRefuseeEn409EtInchangee() throws Exception {
+        // CA2 (chevauchement) : la réservation de clientA est déplacée sur celle de clientB
+        LocalDate date = LocalDate.now().plusDays(24);
+        reservationRepository.save(new Reservation(
+                salleA, clientB, date, LocalTime.of(14, 0), LocalTime.of(16, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+        Reservation deA = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"15:00","heureFin":"16:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), date);
+
+        mockMvc.perform(put("/api/reservations/" + deA.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", containsString("déjà réservée")));
+
+        verifierInchangee(deA); // CA4
+    }
+
+    @Test
+    void modifierReservationClient_horsDesHorairesDOuverture_estRefuseeEtInchangee() throws Exception {
+        // CA2 (horaires d'ouverture, US5.1) : par défaut le centre est ouvert de 08:00 à 22:00
+        LocalDate date = LocalDate.now().plusDays(25);
+        Reservation deA = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"21:30","heureFin":"22:30","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), date);
+
+        mockMvc.perform(put("/api/reservations/" + deA.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("Hors des horaires d'ouverture")));
+
+        verifierInchangee(deA); // CA4
+    }
+
+    @Test
+    void modifierReservationClient_valide_estEnregistreeEnBase() throws Exception {
+        // Cas nominal : date, créneau, participants et nature sont bien mis à jour en base
+        LocalDate date = LocalDate.now().plusDays(26);
+        Reservation deA = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"13:00","heureFin":"14:30","nombrePersonnes":5,"nature":"REUNION"}
+                """.formatted(salleA.getId(), date.plusDays(1));
+
+        mockMvc.perform(put("/api/reservations/" + deA.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombrePersonnes").value(5));
+
+        Reservation enBase = reservationRepository.findById(deA.getId()).orElseThrow();
+        assertThat(enBase.getDate()).isEqualTo(date.plusDays(1));
+        assertThat(enBase.getHeureDebut()).isEqualTo(LocalTime.of(13, 0));
+        assertThat(enBase.getHeureFin()).isEqualTo(LocalTime.of(14, 30));
+        assertThat(enBase.getNombrePersonnes()).isEqualTo(5);
+    }
+
+    @Test
+    void modifierReservationClient_dejaPayee_estRefuseeEtInchangee() throws Exception {
+        // CA5 : une réservation payée n'est plus modifiable (dernier paramètre = payee)
+        LocalDate date = LocalDate.now().plusDays(27);
+        Reservation payee = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, true));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"13:00","heureFin":"14:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), date);
+
+        mockMvc.perform(put("/api/reservations/" + payee.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("déjà payée")));
+
+        verifierInchangee(payee);
+    }
+
+    @Test
+    void modifierReservationClient_dejaPassee_estRefuseeEtInchangee() throws Exception {
+        // CA5 : une réservation d'hier n'est plus modifiable, même vers une date future
+        Reservation passee = reservationRepository.save(new Reservation(
+                salleA, clientA, LocalDate.now().minusDays(1), LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"13:00","heureFin":"14:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), LocalDate.now().plusDays(28));
+
+        mockMvc.perform(put("/api/reservations/" + passee.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("passée")));
+
+        verifierInchangee(passee);
     }
 }

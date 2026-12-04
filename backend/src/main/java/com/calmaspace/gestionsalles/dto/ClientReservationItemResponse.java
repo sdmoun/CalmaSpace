@@ -11,6 +11,8 @@ public record ClientReservationItemResponse(
         Long id,
         Long salleId,
         String salleNom,
+        /** Libellé du type de la salle, ex. « Salle de réunion » (affiché dans « Mes réservations »). */
+        String typeSalle,
         LocalDate date,
         LocalTime heureDebut,
         LocalTime heureFin,

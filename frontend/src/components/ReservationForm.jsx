@@ -56,21 +56,49 @@ function formatTime(timeStr) {
   return timeStr.slice(0, 5);
 }
 
+/**
+ * Formulaire de réservation, utilisé de 3 façons :
+ * - client, page d'une salle : <ReservationForm salleId={..} typeSalle={..} />
+ * - agent de suivi : <ReservationForm isAgentMode />
+ * - modification par le client (US5.9) : <ReservationForm reservation={..} salles={[..]} onCancel={..} />
+ *   -> champs pré-remplis, liste des salles, envoi en PUT au lieu de POST.
+ */
 export default function ReservationForm({
   salleId: initialSalleId = "",
   typeSalle = "",
   isAgentMode = false,
+  reservation = null,
+  salles = null,
   onSuccess,
+  onCancel,
 }) {
-  const naturesPossibles = naturesPourTypeSalle(typeSalle);
+  const enModification = Boolean(reservation);
+
   const [clientEmail, setClientEmail] = useState("");
-  const [salleId, setSalleId] = useState(initialSalleId ? String(initialSalleId) : "");
-  const [date, setDate] = useState("");
-  const [heureDebut, setHeureDebut] = useState("09:00");
-  const [heureFin, setHeureFin] = useState("11:00");
-  const [nombrePersonnes, setNombrePersonnes] = useState(1);
-  // Présélectionne le premier type possible pour cette salle (ex. « Réunion » dans une salle de réunion)
-  const [nature, setNature] = useState(naturesPossibles[0].value);
+  const [salleId, setSalleId] = useState(
+    String(reservation?.salleId ?? initialSalleId ?? "")
+  );
+
+  // Type de la salle choisie : pris dans la liste des salles si on l'a, sinon dans la prop typeSalle
+  const typeDeLaSalle = (id) => salles?.find((s) => String(s.id) === String(id))?.type ?? typeSalle;
+  const naturesPossibles = naturesPourTypeSalle(typeDeLaSalle(salleId));
+
+  const [date, setDate] = useState(reservation?.date ?? "");
+  const [heureDebut, setHeureDebut] = useState(reservation ? formatTime(reservation.heureDebut) : "09:00");
+  const [heureFin, setHeureFin] = useState(reservation ? formatTime(reservation.heureFin) : "11:00");
+  const [nombrePersonnes, setNombrePersonnes] = useState(reservation?.nombrePersonnes ?? 1);
+  // En modification : la nature actuelle. Sinon : le premier type possible pour cette salle
+  // (ex. « Réunion » dans une salle de réunion).
+  const [nature, setNature] = useState(reservation?.nature ?? naturesPossibles[0].value);
+
+  // Quand le client change de salle, on garde la nature si elle reste possible, sinon on prend la première
+  const changerDeSalle = (nouvelId) => {
+    setSalleId(nouvelId);
+    const possibles = naturesPourTypeSalle(typeDeLaSalle(nouvelId));
+    if (!possibles.some((item) => item.value === nature)) {
+      setNature(possibles[0].value);
+    }
+  };
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [recap, setRecap] = useState(null);
@@ -108,7 +136,10 @@ export default function ReservationForm({
         nombrePersonnes: Number(nombrePersonnes),
         nature,
       };
-      const { data } = await apiClient.post(endpoint, payload);
+      // Modification (US5.9) : PUT sur la réservation existante ; sinon création : POST
+      const { data } = enModification
+        ? await apiClient.put(`/reservations/${reservation.id}`, payload)
+        : await apiClient.post(endpoint, payload);
       setRecap(data);
       if (onSuccess) onSuccess(data);
     } catch (err) {
@@ -126,7 +157,11 @@ export default function ReservationForm({
 
   return (
     <form className="profile-form" onSubmit={handleSubmit}>
-      <h2>{isAgentMode ? "Saisir une réservation" : "Réserver cette salle"}</h2>
+      <h2>
+        {enModification
+          ? "Modifier la réservation"
+          : isAgentMode ? "Saisir une réservation" : "Réserver cette salle"}
+      </h2>
 
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -135,9 +170,11 @@ export default function ReservationForm({
           {/* Bandeau vert de succès (classe .success dans index.css) */}
           <p className="success">
             <span aria-hidden="true">✓ </span>
-            {isAgentMode
-              ? `La réservation a bien été enregistrée pour ${clientEmail}.`
-              : "Votre réservation a bien été enregistrée."}
+            {enModification
+              ? "Votre réservation a bien été modifiée."
+              : isAgentMode
+                ? `La réservation a bien été enregistrée pour ${clientEmail}.`
+                : "Votre réservation a bien été enregistrée."}
           </p>
           <ul>
             <li><strong>Salle :</strong> {recap.salleNom}</li>
@@ -163,7 +200,20 @@ export default function ReservationForm({
         </label>
       )}
 
-      {!initialSalleId && (
+      {salles && (
+        <label>
+          Salle
+          <select required value={salleId} onChange={(e) => changerDeSalle(e.target.value)}>
+            {salles.map((s) => (
+              <option key={s.id} value={String(s.id)}>
+                {s.nom} ({s.type}, {s.capacite} pers.)
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {!salles && !initialSalleId && (
         <label>
           Identifiant de la salle
           <input
@@ -228,8 +278,15 @@ export default function ReservationForm({
 
       <div className="form-actions">
         <button type="submit" disabled={submitting}>
-          {submitting ? "Enregistrement..." : "Confirmer la réservation"}
+          {submitting
+            ? "Enregistrement..."
+            : enModification ? "Enregistrer les modifications" : "Confirmer la réservation"}
         </button>
+        {onCancel && (
+          <button type="button" className="btn-secondary" disabled={submitting} onClick={onCancel}>
+            {recap ? "Fermer" : "Annuler"}
+          </button>
+        )}
       </div>
     </form>
   );

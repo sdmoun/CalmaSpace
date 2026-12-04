@@ -306,4 +306,26 @@ describe("ReservationForm", () => {
       await screen.findByText("La réservation a bien été enregistrée pour client@calmaspace.com.")
     ).toHaveClass("success");
   });
+
+  // ---------- US5.9 : changement de salle en modification ----------
+
+  it("en modification, changer de salle réadapte la nature si elle n'est plus possible", () => {
+    const salles = [
+      { id: 4, nom: "Salle Horizon", type: "Salle de réunion", capacite: 8 },
+      { id: 5, nom: "Box Solo", type: "Box individuel", capacite: 1 },
+    ];
+    const reservation = {
+      id: 1, salleId: 4, date: "2030-01-15", heureDebut: "14:00:00", heureFin: "16:00:00",
+      nombrePersonnes: 1, nature: "REUNION",
+    };
+    render(<ReservationForm reservation={reservation} salles={salles} />);
+
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REUNION");
+
+    // Une réunion n'est pas possible dans un box : la nature passe à la première possible
+    fireEvent.change(screen.getByLabelText("Salle"), { target: { value: "5" } });
+
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REVISION_PERSONNELLE");
+    expect(optionsAffichees()).toEqual(["Révision personnelle", "Tâche personnelle"]);
+  });
 });
