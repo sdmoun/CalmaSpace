@@ -242,6 +242,26 @@ label {
   color: white;
 }
 
+.occupation-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.occupation-libre {
+  background: #f0fdf4;
+}
+
+.occupation-occupe {
+  background: #fef2f2;
+}
+
+.occupation-hors-ouverture {
+  background: #f8fafc;
+  color: #64748b;
+}
+
 .btn-secondary {
   background: #e2e8f0;
   color: #1e293b;

@@ -24,6 +24,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     List<Reservation> findBySalleIdAndStatutAndDateGreaterThanEqualOrderByDateAscHeureDebutAsc(
             Long salleId, StatutReservation statut, LocalDate date);
 
+    List<Reservation> findBySalleIdAndDateAndStatutNotOrderByHeureDebutAsc(
+            Long salleId, LocalDate date, StatutReservation statutExclu);
+
     // Réservations non payées
     List<Reservation> findByPayeeFalseAndStatutOrderByDateAscHeureDebutAsc(
             StatutReservation statut);
