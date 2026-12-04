@@ -50,15 +50,15 @@ export default function SuiviPage() {
     chargerPlanning();
   }, [chargerPlanning]);
 
-  // Ouvre le formulaire de modification ; la liste des salles n'est chargée qu'une fois
-  const ouvrirModification = (reservation) => {
-    setEnModification(reservation);
-    if (salles) return;
-    setErreurSalles("");
+  // Liste des salles actives (nom + type) : pour choisir la salle par son nom, pas par son identifiant,
+  // à la saisie comme à la modification. Chargée une seule fois.
+  useEffect(() => {
     apiClient.get("/salles/actives")
       .then(({ data }) => setSalles(Array.isArray(data) ? data : []))
       .catch(() => setErreurSalles("Impossible de charger la liste des salles."));
-  };
+  }, []);
+
+  const ouvrirModification = (reservation) => setEnModification(reservation);
 
   return (
     <>
@@ -66,15 +66,17 @@ export default function SuiviPage() {
       <main className="page page-wide">
         <h1>Suivi des réservations</h1>
         {/* Après une saisie réussie, on recharge le planning pour voir la nouvelle réservation */}
-        <ReservationForm isAgentMode onSuccess={chargerPlanning} />
+        {erreurSalles ? (
+          <p className="error" role="alert">{erreurSalles}</p>
+        ) : !salles ? (
+          <p>Chargement des salles...</p>
+        ) : (
+          <ReservationForm isAgentMode salles={salles} onSuccess={chargerPlanning} />
+        )}
 
         {enModification && (
           <section style={{ marginTop: "1.5rem" }}>
-            {erreurSalles ? (
-              <p className="error" role="alert">{erreurSalles}</p>
-            ) : !salles ? (
-              <p>Chargement des salles...</p>
-            ) : (
+            {salles && (
               // key : un nouveau formulaire (pré-rempli) pour chaque réservation modifiée
               <ReservationForm
                 key={enModification.id}

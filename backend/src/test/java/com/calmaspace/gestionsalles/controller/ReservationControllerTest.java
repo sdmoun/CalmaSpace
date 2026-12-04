@@ -787,4 +787,47 @@ class ReservationControllerTest {
 
         verifierInchangee(deA);
     }
+
+    // ---------- Saisie par l'agent : email du client erroné ----------
+
+    private ResultActions agentCree(String clientEmail) throws Exception {
+        String body = """
+                {"clientEmail":"%s","salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(clientEmail, salleA.getId(), LocalDate.now().plusDays(40));
+        return mockMvc.perform(post("/api/suivi/reservations")
+                .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    @Test
+    void agentDeSuivi_emailClientInconnu_400EtPas401() throws Exception {
+        // Un 401 déconnectait l'agent (renvoi à la page de connexion) : c'est une simple erreur de saisie
+        agentCree("personne@inconnu.com")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("Aucun client ne correspond à l'email « personne@inconnu.com »")));
+    }
+
+    @Test
+    void agentDeSuivi_emailDUnCompteNonClient_400() throws Exception {
+        agentCree(agentSuivi.getEmail())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("n'est pas un compte client")));
+    }
+
+    @Test
+    void agentDeSuivi_modificationAvecEmailInconnu_400EtInchangee() throws Exception {
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(41));
+        String body = """
+                {"clientEmail":"personne@inconnu.com","salleId":%d,"date":"%s","heureDebut":"11:00","heureFin":"12:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), deA.getDate());
+
+        mockMvc.perform(put("/api/suivi/reservations/" + deA.getId())
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest());
+
+        verifierInchangee(deA);
+    }
 }

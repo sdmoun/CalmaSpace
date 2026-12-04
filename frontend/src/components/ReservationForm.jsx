@@ -208,6 +208,8 @@ export default function ReservationForm({
         <label>
           Salle
           <select required value={salleId} onChange={(e) => changerDeSalle(e.target.value)}>
+            {/* Saisie d'une nouvelle réservation : aucune salle choisie au départ */}
+            {!salleId && <option value="" disabled>-- Choisir une salle --</option>}
             {salles.map((s) => (
               <option key={s.id} value={String(s.id)}>
                 {s.nom} ({s.type}, {s.capacite} pers.)
