@@ -238,6 +238,13 @@ describe("ReservationForm", () => {
     expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REUNION");
   });
 
+  it("ne propose que « Formation de groupe » dans une salle de formation", () => {
+    render(<ReservationForm salleId={6} typeSalle="Salle de formation" />);
+
+    expect(optionsAffichees()).toEqual(["Formation de groupe"]);
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("FORMATION_GROUPE");
+  });
+
   it("propose les 4 types dans une salle de groupe", () => {
     render(<ReservationForm salleId={6} typeSalle="Salle de groupe" />);
 
