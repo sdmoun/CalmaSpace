@@ -106,13 +106,23 @@ export default function ReservationForm({
   // (ex. « Réunion » dans une salle de réunion).
   const [nature, setNature] = useState(reservation?.nature ?? naturesPossibles[0].value);
 
+  // Nature réellement utilisée : TOUJOURS une des natures proposées pour la salle choisie.
+  // Sans ça, une ancienne réservation (ex. « Formation de groupe » dans une salle de réunion,
+  // créée avant la règle sur le type de salle) gardait sa nature en mémoire : la liste affichait
+  // « Réunion » mais le formulaire envoyait « Formation de groupe », refusée par le serveur.
+  const natureEstPossible = (valeur) => naturesPossibles.some((item) => item.value === valeur);
+  const natureEffective = natureEstPossible(nature) ? nature : naturesPossibles[0].value;
+  // Modification : la nature d'origine n'est plus possible dans cette salle -> on prévient le client
+  const natureOrigineRemplacee = enModification && reservation.nature && !natureEstPossible(reservation.nature)
+    ? NATURES.find((item) => item.value === reservation.nature)?.label ?? reservation.nature
+    : null;
+
   // Quand le client change de salle, on garde la nature si elle reste possible, sinon on prend la première
   const changerDeSalle = (nouvelId) => {
     setSalleId(nouvelId);
     const possibles = naturesPourTypeSalle(typeDeLaSalle(nouvelId));
-    if (!possibles.some((item) => item.value === nature)) {
-      setNature(possibles[0].value);
-    }
+    // On part de la nature affichée (natureEffective), pas d'une ancienne valeur impossible
+    setNature(possibles.some((item) => item.value === natureEffective) ? natureEffective : possibles[0].value);
   };
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -187,7 +197,7 @@ export default function ReservationForm({
     setError("");
     setRecap(null);
 
-    if (!nature) {
+    if (!natureEffective) {
       setError("La nature de la réservation est obligatoire.");
       return;
     }
@@ -213,7 +223,7 @@ export default function ReservationForm({
         heureDebut,
         heureFin,
         nombrePersonnes: Number(nombrePersonnes),
-        nature,
+        nature: natureEffective,
       };
       // Modification (US5.9 client / US5.10 agent) : PUT sur la réservation existante ; sinon création : POST
       const { data } = enModification
@@ -352,12 +362,18 @@ export default function ReservationForm({
 
       <label>
         Nature de la réservation
-        <select required value={nature} onChange={(e) => setNature(e.target.value)}>
+        <select required value={natureEffective} onChange={(e) => setNature(e.target.value)}>
           {naturesPossibles.map((item) => (
             <option key={item.value} value={item.value}>{item.label}</option>
           ))}
         </select>
       </label>
+      {natureOrigineRemplacee && (
+        <p className="subtitle" role="note">
+          La nature d&apos;origine « {natureOrigineRemplacee} » n&apos;est pas possible dans cette salle :
+          « {naturesPossibles.find((item) => item.value === natureEffective)?.label} » est sélectionnée à la place.
+        </p>
+      )}
 
       {afficherPrix && (
         <section className="not-found-box" aria-label="Prix estimé" aria-live="polite">
