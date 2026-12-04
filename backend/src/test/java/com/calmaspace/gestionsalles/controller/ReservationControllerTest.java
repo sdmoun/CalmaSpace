@@ -1,6 +1,7 @@
 package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.model.NatureReservation;
+import com.calmaspace.gestionsalles.model.Parametres;
 import com.calmaspace.gestionsalles.model.Reservation;
 import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.model.Salle;
@@ -8,6 +9,7 @@ import com.calmaspace.gestionsalles.model.StatutReservation;
 import com.calmaspace.gestionsalles.model.TarifSalle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.model.User;
+import com.calmaspace.gestionsalles.repository.ParametresRepository;
 import com.calmaspace.gestionsalles.repository.ReservationRepository;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
 import com.calmaspace.gestionsalles.repository.TarifSalleRepository;
@@ -62,6 +64,9 @@ class ReservationControllerTest {
 
     @Autowired
     private TarifSalleRepository tarifSalleRepository;
+
+    @Autowired
+    private ParametresRepository parametresRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -414,6 +419,13 @@ class ReservationControllerTest {
     void creerReservationClient_refuseCreneauPresDeMinuitSansBouclerSurLeLendemain() throws Exception {
         // Existante 22:00-23:50, B=15 : sans le plafonnement de ReservationRules, la requête
         // BD élargie boucle vers 00:xx et ne détecte pas ce conflit pourtant réel (US5.3).
+        // Horaires élargis (US5.1) pour que ce créneau tardif reste dans les heures d'ouverture :
+        // ce test cible spécifiquement le bug de bouclage à minuit, pas les horaires.
+        Parametres parametres = parametresRepository.findById(Parametres.ID_UNIQUE).orElseThrow();
+        parametres.setHeureOuverture(LocalTime.of(0, 0));
+        parametres.setHeureFermeture(LocalTime.of(23, 59, 59));
+        parametresRepository.save(parametres);
+
         LocalDate dateFuture = LocalDate.now().plusDays(13);
         reservationRepository.save(new Reservation(
                 salleA, clientA, dateFuture, LocalTime.of(22, 0), LocalTime.of(23, 50),
