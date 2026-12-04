@@ -179,7 +179,7 @@ class ParametresIntegrationTest {
         // 11:20 est à 20 min de la fin de l'existante : refusé avec un battement de 30 min,
         // alors qu'il aurait été accepté avec l'ancien battement de 15 min.
         String bodyDansLeNouveauBattement = """
-                {"salleId":%d,"date":"%s","heureDebut":"11:20","heureFin":"12:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                {"salleId":%d,"date":"%s","heureDebut":"11:20","heureFin":"12:00","nombrePersonnes":1,"nature":"REUNION"}
                 """.formatted(salle.getId(), dateFuture);
 
         mockMvc.perform(post("/api/reservations")
@@ -202,7 +202,7 @@ class ParametresIntegrationTest {
                 .andExpect(status().isOk());
 
         String body = """
-                {"salleId":%d,"date":"%s","heureDebut":"17:30","heureFin":"19:00","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                {"salleId":%d,"date":"%s","heureDebut":"17:30","heureFin":"19:00","nombrePersonnes":1,"nature":"REUNION"}
                 """.formatted(salle.getId(), dateFuture);
 
         mockMvc.perform(post("/api/reservations")
@@ -225,7 +225,7 @@ class ParametresIntegrationTest {
                 .andExpect(status().isOk());
 
         String body90min = """
-                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:30","nombrePersonnes":1,"nature":"REVISION_PERSONNELLE"}
+                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:30","nombrePersonnes":1,"nature":"REUNION"}
                 """.formatted(salle.getId(), dateFuture);
 
         mockMvc.perform(post("/api/reservations")
