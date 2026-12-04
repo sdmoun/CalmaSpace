@@ -210,7 +210,10 @@ class ReservationGroupeControllerTest {
                 .andExpect(jsonPath("$[2].nombrePersonnes").value(6))
                 .andExpect(jsonPath("$[2].salleCapacite").value(8))
                 .andExpect(jsonPath("$[2].libelleNature").value("Formation de groupe"))
-                .andExpect(jsonPath("$[2].client").value("Sami Ben Ali"));
+                .andExpect(jsonPath("$[2].client").value("Sami Ben Ali"))
+                // US5.10 : email (pour modifier la réservation) et type de salle
+                .andExpect(jsonPath("$[2].clientEmail").value("client.groupe@test.com"))
+                .andExpect(jsonPath("$[0].typeSalle").value("Box individuel"));
     }
 
     @Test

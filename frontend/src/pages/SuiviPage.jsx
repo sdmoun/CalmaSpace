@@ -19,12 +19,17 @@ function formatTime(timeStr) {
 /**
  * Suivi des réservations : saisie par l'agent + planning d'une journée (US5.4 CA4 :
  * le nombre de participants de chaque réservation est visible dans le planning).
+ * US5.10 : bouton « Modifier » sur chaque réservation du planning.
  */
 export default function SuiviPage() {
   const [date, setDate] = useState(aujourdHui());
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // US5.10 : réservation en cours de modification (null = aucun formulaire de modification ouvert)
+  const [enModification, setEnModification] = useState(null);
+  const [salles, setSalles] = useState(null);
+  const [erreurSalles, setErreurSalles] = useState("");
 
   // Les setState sont faits dans les callbacks de la promesse (pas directement dans l'effet)
   const chargerPlanning = useCallback(() => {
@@ -45,6 +50,16 @@ export default function SuiviPage() {
     chargerPlanning();
   }, [chargerPlanning]);
 
+  // Ouvre le formulaire de modification ; la liste des salles n'est chargée qu'une fois
+  const ouvrirModification = (reservation) => {
+    setEnModification(reservation);
+    if (salles) return;
+    setErreurSalles("");
+    apiClient.get("/salles/actives")
+      .then(({ data }) => setSalles(Array.isArray(data) ? data : []))
+      .catch(() => setErreurSalles("Impossible de charger la liste des salles."));
+  };
+
   return (
     <>
       <Navbar />
@@ -52,6 +67,26 @@ export default function SuiviPage() {
         <h1>Suivi des réservations</h1>
         {/* Après une saisie réussie, on recharge le planning pour voir la nouvelle réservation */}
         <ReservationForm isAgentMode onSuccess={chargerPlanning} />
+
+        {enModification && (
+          <section style={{ marginTop: "1.5rem" }}>
+            {erreurSalles ? (
+              <p className="error" role="alert">{erreurSalles}</p>
+            ) : !salles ? (
+              <p>Chargement des salles...</p>
+            ) : (
+              // key : un nouveau formulaire (pré-rempli) pour chaque réservation modifiée
+              <ReservationForm
+                key={enModification.id}
+                isAgentMode
+                reservation={enModification}
+                salles={salles}
+                onSuccess={chargerPlanning}
+                onCancel={() => setEnModification(null)}
+              />
+            )}
+          </section>
+        )}
 
         <section style={{ marginTop: "1.5rem" }}>
           <h2>Planning du jour</h2>
@@ -83,6 +118,7 @@ export default function SuiviPage() {
                     <th>Nature</th>
                     <th>Client</th>
                     <th>Participants</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -95,6 +131,16 @@ export default function SuiviPage() {
                       <td>
                         {r.nombrePersonnes}
                         {r.salleCapacite ? ` / ${r.salleCapacite}` : ""}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          aria-label={`Modifier la réservation ${r.salleNom} de ${formatTime(r.heureDebut)}`}
+                          onClick={() => ouvrirModification(r)}
+                        >
+                          Modifier
+                        </button>
                       </td>
                     </tr>
                   ))}

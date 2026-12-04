@@ -277,7 +277,9 @@ public class ReservationService {
                 nature.name(),
                 nature.getLibelle(),
                 reservation.getNombrePersonnes(),
-                nomClient.isEmpty() ? client.getEmail() : nomClient
+                nomClient.isEmpty() ? client.getEmail() : nomClient,
+                client.getEmail(),
+                reservation.getSalle().getType().getLibelle()
         );
     }
 

@@ -62,6 +62,8 @@ function formatTime(timeStr) {
  * - agent de suivi : <ReservationForm isAgentMode />
  * - modification par le client (US5.9) : <ReservationForm reservation={..} salles={[..]} onCancel={..} />
  *   -> champs pré-remplis, liste des salles, envoi en PUT au lieu de POST.
+ * - modification par l'agent (US5.10) : la même chose avec isAgentMode
+ *   -> email du client pré-rempli, PUT sur /suivi/reservations/{id}.
  */
 export default function ReservationForm({
   salleId: initialSalleId = "",
@@ -74,7 +76,7 @@ export default function ReservationForm({
 }) {
   const enModification = Boolean(reservation);
 
-  const [clientEmail, setClientEmail] = useState("");
+  const [clientEmail, setClientEmail] = useState(reservation?.clientEmail ?? "");
   const [salleId, setSalleId] = useState(
     String(reservation?.salleId ?? initialSalleId ?? "")
   );
@@ -136,9 +138,9 @@ export default function ReservationForm({
         nombrePersonnes: Number(nombrePersonnes),
         nature,
       };
-      // Modification (US5.9) : PUT sur la réservation existante ; sinon création : POST
+      // Modification (US5.9 client / US5.10 agent) : PUT sur la réservation existante ; sinon création : POST
       const { data } = enModification
-        ? await apiClient.put(`/reservations/${reservation.id}`, payload)
+        ? await apiClient.put(`${endpoint}/${reservation.id}`, payload)
         : await apiClient.post(endpoint, payload);
       setRecap(data);
       if (onSuccess) onSuccess(data);
@@ -171,7 +173,9 @@ export default function ReservationForm({
           <p className="success">
             <span aria-hidden="true">✓ </span>
             {enModification
-              ? "Votre réservation a bien été modifiée."
+              ? isAgentMode
+                ? `La réservation de ${clientEmail} a bien été modifiée.`
+                : "Votre réservation a bien été modifiée."
               : isAgentMode
                 ? `La réservation a bien été enregistrée pour ${clientEmail}.`
                 : "Votre réservation a bien été enregistrée."}
