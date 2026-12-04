@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/clients/**").hasRole(Role.GERANT.name())
                         .requestMatchers("/api/agents/**").hasRole(Role.GERANT.name())
+                        .requestMatchers("/api/parametres/**").hasRole(Role.GERANT.name())
                         .requestMatchers(HttpMethod.GET, "/api/salles/disponibles", "/api/salles/equipements")
                                 .hasAnyRole(Role.CLIENT.name(), Role.AGENT_SUIVI.name(), Role.GERANT.name())
                         .requestMatchers(HttpMethod.GET, "/api/salles/*/details")

@@ -74,6 +74,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
     }
 
+    @ExceptionHandler(ParametresInvalidesException.class)
+    public ResponseEntity<Map<String, Object>> handleParametresInvalides(ParametresInvalidesException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "Validation echouee");
+        body.put("fields", ex.getFields());
+        return ResponseEntity.badRequest().body(body);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));

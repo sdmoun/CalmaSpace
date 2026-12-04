@@ -25,6 +25,7 @@ const ROLE_LINKS = {
     { to: "/tarifs", label: "Tarifs" },
     { to: "/suivi", label: "Suivi" },
     { to: "/paiements", label: "Paiements" },
+    { to: "/parametres", label: "Paramètres" },
     { to: "/profil", label: "Mon profil" },
   ],
 };

@@ -12,6 +12,7 @@ import RechercheSallesPage from "./pages/RechercheSallesPage";
 import SalleDetailsPage from "./pages/SalleDetailsPage";
 import AgentsPage from "./pages/AgentsPage";
 import TarifsPage from "./pages/TarifsPage";
+import ParametresPage from "./pages/ParametresPage";
 import SuiviPage from "./pages/SuiviPage";
 import PaiementsPage from "./pages/PaiementsPage";
 import ClientsPage from "./pages/ClientsPage";
@@ -101,6 +102,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["AGENT_PAIEMENT", "GERANT"]}>
               <PaiementsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/parametres"
+          element={
+            <ProtectedRoute allowedRoles={["GERANT"]}>
+              <ParametresPage />
             </ProtectedRoute>
           }
         />
