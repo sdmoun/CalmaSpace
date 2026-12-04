@@ -18,6 +18,7 @@ import SuiviPage from "./pages/SuiviPage";
 import PaiementsPage from "./pages/PaiementsPage";
 import ClientsPage from "./pages/ClientsPage";
 import MesReservationsPage from "./pages/MesReservationsPage";
+import MesPaiementsPage from "./pages/MesPaiementsPage";
 import OccupationSallePage from "./pages/OccupationSallePage";
 
 export default function App() {
@@ -63,6 +64,15 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["CLIENT"]}>
               <MesReservationsPage />
+            </ProtectedRoute>
+          }
+        />
+        {/* US6.6 : historique des paiements et reçus du client */}
+        <Route
+          path="/mes-paiements"
+          element={
+            <ProtectedRoute allowedRoles={["CLIENT"]}>
+              <MesPaiementsPage />
             </ProtectedRoute>
           }
         />
