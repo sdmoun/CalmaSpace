@@ -173,3 +173,12 @@ Appliquée côté serveur (`ReservationValidator.validerTypeSalle`) à la créat
 - **Règles** : CA2 mêmes règles qu'à la création (horaires d'ouverture, durée max, chevauchement + battement `409`, capacité, type de salle) ; CA3 en cas de refus la réservation reste inchangée.
 - Une réservation **déjà payée** ou **déjà commencée / passée** n'est plus modifiable (`400`), comme pour le client ; le planning n'affiche alors pas le bouton « Modifier ».
 - Le planning (`GET /api/suivi/reservations`) renvoie désormais aussi `clientEmail`, `typeSalle` et `payee`.
+
+## API — Prix de la réservation avant confirmation (US6.2 / GDS-176)
+
+### `GET /api/reservations/estimation-prix?salleId=4&heureDebut=09:00&heureFin=10:30`
+- **Rôle requis** : `CLIENT`. Interface : encadré « Prix estimé » dans le formulaire de réservation (création et modification), mis à jour quand la salle ou les horaires changent.
+- **Réponse** : `{"salleId":4,"typeSalle":"Salle de réunion","dureeMinutes":90,"tarifHoraire":30.000,"tarifJournalier":180.000,"prix":45.000,"plafondJournalierApplique":false}`
+- **Règle de calcul** (`CalculateurPrix`, utilisée aussi pour le prix des réservations enregistrées et le montant du paiement) :
+  prix = tarif horaire × durée (au prorata des minutes, arrondi au millime), **plafonné au tarif journalier** du type de salle.
+- **Erreurs** : fin ≤ début → `400` ; aucun tarif pour ce type de salle → `404` (jamais de faux « 0 DT ») ; salle inconnue ou désactivée → `404`.

@@ -2,6 +2,7 @@ package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.dto.ClientReservationItemResponse;
 import com.calmaspace.gestionsalles.dto.ClientReservationsResponse;
+import com.calmaspace.gestionsalles.dto.EstimationPrixResponse;
 import com.calmaspace.gestionsalles.dto.ReservationRequest;
 import com.calmaspace.gestionsalles.service.ReservationService;
 import jakarta.validation.Valid;
@@ -16,7 +17,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalTime;
 
 /**
  * Expose les opérations de réservation du client authentifié (US5.5 & US5.6).
@@ -32,6 +36,20 @@ public class ReservationController {
     @PreAuthorize("hasRole('CLIENT')")
     public ResponseEntity<ClientReservationsResponse> getMesReservations(Authentication authentication) {
         return ResponseEntity.ok(reservationService.getMesReservations(authentication.getName()));
+    }
+
+    /**
+     * US6.2 : prix de la réservation avant de la confirmer.
+     * Ex. GET /api/reservations/estimation-prix?salleId=4&heureDebut=09:00&heureFin=10:30
+     */
+    @GetMapping("/estimation-prix")
+    @PreAuthorize("hasRole('CLIENT')")
+    public ResponseEntity<EstimationPrixResponse> estimerPrix(
+            @RequestParam Long salleId,
+            @RequestParam LocalTime heureDebut,
+            @RequestParam LocalTime heureFin
+    ) {
+        return ResponseEntity.ok(reservationService.estimerPrix(salleId, heureDebut, heureFin));
     }
 
     @PostMapping

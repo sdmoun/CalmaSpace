@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -868,5 +869,123 @@ class ReservationControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifierInchangee(payee);
+    }
+
+    // ---------- US6.2 (GDS-176) : prix de la réservation avant de la confirmer ----------
+
+    /** Fixe le tarif d'un type de salle pour le test (annulé à la fin : @Transactional). */
+    private void fixerTarif(TypeSalle type, String horaire, String journalier) {
+        TarifSalle tarif = tarifSalleRepository.findByTypeSalle(type)
+                .orElseGet(() -> new TarifSalle(type, BigDecimal.ONE, BigDecimal.ONE));
+        tarif.setTarifHoraire(new BigDecimal(horaire));
+        tarif.setTarifJournalier(new BigDecimal(journalier));
+        tarifSalleRepository.save(tarif);
+    }
+
+    private ResultActions estimer(User qui, Long salleId, String debut, String fin) throws Exception {
+        return mockMvc.perform(get("/api/reservations/estimation-prix")
+                .param("salleId", String.valueOf(salleId))
+                .param("heureDebut", debut)
+                .param("heureFin", fin)
+                .header("Authorization", "Bearer " + tokenPour(qui)));
+    }
+
+    private static BigDecimal lireMontant(String json, String chemin) {
+        Object valeur = JsonPath.read(json, chemin);
+        return new BigDecimal(valeur.toString());
+    }
+
+    @Test
+    void estimationPrix_renvoieLePrixEtLeDetailDuCalcul() throws Exception {
+        // CA2 / CA3 : 1 h 30 en salle de réunion à 30 DT/h = 45 DT
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "30.000", "180.000");
+
+        estimer(clientA, salleA.getId(), "09:00", "10:30")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.salleId").value(salleA.getId()))
+                .andExpect(jsonPath("$.typeSalle").value("Salle de réunion"))
+                .andExpect(jsonPath("$.dureeMinutes").value(90))
+                .andExpect(jsonPath("$.tarifHoraire").value(30.0))
+                .andExpect(jsonPath("$.tarifJournalier").value(180.0))
+                .andExpect(jsonPath("$.prix").value(45.0))
+                .andExpect(jsonPath("$.plafondJournalierApplique").value(false));
+    }
+
+    @Test
+    void estimationPrix_plafonneeAuTarifJournalier() throws Exception {
+        // CA2 : 2 h à 30 DT/h = 60 DT, mais le tarif journalier est 40 DT
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "30.000", "40.000");
+
+        estimer(clientA, salleA.getId(), "09:00", "11:00")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.prix").value(40.0))
+                .andExpect(jsonPath("$.plafondJournalierApplique").value(true));
+    }
+
+    @Test
+    void estimationPrix_creneauInvalide_400SansPrix() throws Exception {
+        // CA5
+        estimer(clientA, salleA.getId(), "10:00", "10:00")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.prix").doesNotExist())
+                .andExpect(jsonPath("$.error").value("L'heure de fin doit être postérieure à l'heure de début."));
+    }
+
+    @Test
+    void estimationPrix_sansTarifConfigure_404AvecMessageEtSansPrix() throws Exception {
+        // CA5 : pas de faux « 0 DT »
+        tarifSalleRepository.findByTypeSalle(TypeSalle.BOX_INDIVIDUEL).ifPresent(tarifSalleRepository::delete);
+
+        estimer(clientA, salleB.getId(), "09:00", "10:00")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.prix").doesNotExist())
+                .andExpect(jsonPath("$.error", containsString("Aucun tarif n'est configuré pour les salles de type « Box individuel »")));
+    }
+
+    @Test
+    void estimationPrix_salleInconnue_404() throws Exception {
+        estimer(clientA, 999_999L, "09:00", "10:00")
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void estimationPrix_reserveeAuxClients() throws Exception {
+        estimer(agentSuivi, salleA.getId(), "09:00", "10:00")
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void estimationPrix_identiqueAuPrixEnregistreEtAuMontantDuPaiement() throws Exception {
+        // CA4 : même prix avant confirmation, après confirmation et pour l'agent de paiement
+        // (cas plafonné, le plus susceptible de diverger : 2 h à 30 DT/h = 60 DT -> 40 DT/jour)
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "30.000", "40.000");
+        LocalDate date = LocalDate.now().plusDays(50);
+
+        String estimation = estimer(clientA, salleA.getId(), "09:00", "11:00")
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        String creation = mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"11:00","nombrePersonnes":2,"nature":"REUNION"}
+                                """.formatted(salleA.getId(), date)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer reservationId = JsonPath.read(creation, "$.id");
+
+        String aPayer = mockMvc.perform(get("/api/paiements/a-effectuer")
+                        .header("Authorization", "Bearer " + tokenPour(gerant)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        BigDecimal prixEstime = lireMontant(estimation, "$.prix");
+        assertThat(prixEstime).isEqualByComparingTo("40");
+        assertThat(lireMontant(creation, "$.prix")).isEqualByComparingTo(prixEstime);
+        // Un filtre JsonPath renvoie une liste : la ligne de notre réservation
+        java.util.List<Object> montants = JsonPath.read(aPayer, "$[?(@.reservationId == " + reservationId + ")].montant");
+        assertThat(montants).hasSize(1);
+        assertThat(new BigDecimal(montants.get(0).toString())).isEqualByComparingTo(prixEstime);
     }
 }
