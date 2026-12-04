@@ -6,6 +6,7 @@ const ROLE_LINKS = {
     { to: "/recherche-salles", label: "Rechercher une salle" },
     { to: "/occupation-salles", label: "Occupation des salles" },
     { to: "/mes-reservations", label: "Mes réservations" },
+    { to: "/mes-paiements", label: "Mes paiements" },
     { to: "/profil", label: "Mon profil" },
   ],
   AGENT_SUIVI: [

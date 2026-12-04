@@ -182,3 +182,13 @@ Appliquée côté serveur (`ReservationValidator.validerTypeSalle`) à la créat
 - **Règle de calcul** (`CalculateurPrix`, utilisée aussi pour le prix des réservations enregistrées et le montant du paiement) :
   prix = tarif horaire × durée (au prorata des minutes, arrondi au millime), **plafonné au tarif journalier** du type de salle.
 - **Erreurs** : fin ≤ début → `400` ; aucun tarif pour ce type de salle → `404` (jamais de faux « 0 DT ») ; salle inconnue ou désactivée → `404`.
+
+## API — Historique des paiements et reçus du client (US6.6 / GDS-202)
+
+Interface : menu client → **Mes paiements** (`/mes-paiements`). Toutes ces routes sont réservées au rôle `CLIENT` et ne concernent que le client connecté (aucun identifiant de client dans l'URL).
+
+| Route | Rôle |
+|---|---|
+| `GET /api/reservations/me/paiements` | `{totalPaye, lignes}` : réservations non payées (sans reçu, avec le prix à payer), puis paiements du plus récent au plus ancien (n° de reçu, date, montant, mode) |
+| `GET /api/reservations/me/recus/{id}` | Un reçu du client (affichage / impression). Reçu d'un autre client → `403`, inconnu → `404` |
+| `GET /api/reservations/me/recus/{id}/pdf` | Le même reçu en **PDF** (`recu-REC-....pdf`), généré avec **OpenPDF** |
