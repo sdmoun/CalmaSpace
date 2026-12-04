@@ -256,4 +256,54 @@ describe("ReservationForm", () => {
 
     expect(optionsAffichees()).toHaveLength(4);
   });
+
+  // ---------- Message de succès en vert ----------
+
+  const reponseOk = {
+    data: {
+      id: 11, salleId: 6, salleNom: "Salle Zen", date: "2026-12-20",
+      heureDebut: "09:00:00", heureFin: "11:00:00", nombrePersonnes: 1,
+      nature: "REVISION_PERSONNELLE", libelleNature: "Révision personnelle", payee: false, prix: 20,
+    },
+  };
+
+  it("affiche un message de succès en vert quand la réservation est faite", async () => {
+    apiClient.post.mockResolvedValue(reponseOk);
+    render(<ReservationForm salleId={6} />);
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-20" } });
+
+    // Avant l'envoi : pas de message
+    expect(screen.queryByText(/bien été enregistrée/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    const message = await screen.findByText("Votre réservation a bien été enregistrée.");
+    expect(message).toHaveClass("success");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("n'affiche pas le message de succès quand le serveur refuse la réservation", async () => {
+    apiClient.post.mockRejectedValue({ response: { data: { error: "Créneau déjà réservé." } } });
+    render(<ReservationForm salleId={6} />);
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-20" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Créneau déjà réservé.");
+    expect(screen.queryByText(/bien été enregistrée/)).not.toBeInTheDocument();
+  });
+
+  it("en mode agent, le message de succès indique le client concerné", async () => {
+    apiClient.post.mockResolvedValue(reponseOk);
+    render(<ReservationForm isAgentMode />);
+    fireEvent.change(screen.getByLabelText("Email du client"), { target: { value: "client@calmaspace.com" } });
+    fireEvent.change(screen.getByLabelText("Identifiant de la salle"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-20" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    expect(
+      await screen.findByText("La réservation a bien été enregistrée pour client@calmaspace.com.")
+    ).toHaveClass("success");
+  });
 });

@@ -132,7 +132,13 @@ export default function ReservationForm({
 
       {recap && (
         <section className="not-found-box" role="status" aria-label="Récapitulatif de la réservation">
-          <p className="info"><strong>Réservation confirmée</strong></p>
+          {/* Bandeau vert de succès (classe .success dans index.css) */}
+          <p className="success">
+            <span aria-hidden="true">✓ </span>
+            {isAgentMode
+              ? `La réservation a bien été enregistrée pour ${clientEmail}.`
+              : "Votre réservation a bien été enregistrée."}
+          </p>
           <ul>
             <li><strong>Salle :</strong> {recap.salleNom}</li>
             <li><strong>Date :</strong> {formatDate(recap.date)}</li>
