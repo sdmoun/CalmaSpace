@@ -147,8 +147,7 @@ class SalleServiceTest {
                 "  Salle Horizon  ",
                 TypeSalle.SALLE_DE_REUNION,
                 10,
-                List.of("Vidéoprojecteur", "Tableau blanc", "Vidéoprojecteur", " "),
-                false
+                List.of("Vidéoprojecteur", "Tableau blanc", "Vidéoprojecteur", " ")
         );
 
         Salle modifiee = salleService.modifier(existante.getId(), requete);
@@ -158,7 +157,9 @@ class SalleServiceTest {
         assertThat(modifiee.getType()).isEqualTo(TypeSalle.SALLE_DE_REUNION);
         assertThat(modifiee.getCapacite()).isEqualTo(10);
         assertThat(modifiee.getEquipements()).containsExactlyInAnyOrder("Vidéoprojecteur", "Tableau blanc");
-        assertThat(modifiee.isActive()).isFalse();
+        // Le statut ne se change plus via modifier() : il passe par changerStatut() (PATCH /{id}/statut),
+        // qui vérifie d'abord les réservations futures. La salle reste donc active après modification.
+        assertThat(modifiee.isActive()).isTrue();
     }
 
     @Test
@@ -172,8 +173,7 @@ class SalleServiceTest {
                 "  box alpha ",
                 TypeSalle.SALLE_DE_GROUPE,
                 4,
-                List.of(),
-                true
+                List.of()
         );
 
         assertThatThrownBy(() -> salleService.modifier(deuxieme.getId(), requete))
@@ -191,8 +191,7 @@ class SalleServiceTest {
                 "  box alpha ",
                 TypeSalle.BOX_INDIVIDUEL,
                 2,
-                List.of("Écran", "Casque"),
-                true
+                List.of("Écran", "Casque")
         );
 
         Salle modifiee = salleService.modifier(existante.getId(), requete);
@@ -208,8 +207,7 @@ class SalleServiceTest {
                 "Salle Inexistante",
                 TypeSalle.SALLE_DE_REUNION,
                 6,
-                List.of(),
-                true
+                List.of()
         );
 
         assertThatThrownBy(() -> salleService.modifier(999L, requete))

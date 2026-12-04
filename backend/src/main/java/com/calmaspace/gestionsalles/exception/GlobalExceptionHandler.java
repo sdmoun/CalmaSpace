@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -33,14 +34,30 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * JSON illisible ou valeur au mauvais format (ex. "nombrePersonnes": 2.5 alors qu'un entier
-     * est attendu, US5.4 CA3). On renvoie un 400 avec le champ fautif, au même format que les
-     * erreurs de validation, pour que le formulaire puisse afficher le message.
+     * US3.1 : même format de réponse que les erreurs de validation Bean Validation ci-dessus,
+     * pour que le frontend affiche chaque message sous le bon champ.
+     */
+    @ExceptionHandler(SalleInvalideException.class)
+    public ResponseEntity<Map<String, Object>> handleSalleInvalide(SalleInvalideException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "Validation echouee");
+        body.put("fields", ex.getErreurs());
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    /**
+     * JSON illisible : 400 au lieu d'une erreur 500. Deux cas :
+     * <ul>
+     *   <li>un champ a le mauvais format (ex. "nombrePersonnes": 2.5 alors qu'un entier est attendu,
+     *       US5.4 CA3) : on renvoie le champ fautif dans "fields", au même format que les erreurs
+     *       de validation, pour que le formulaire affiche le message sous ce champ ;</li>
+     *   <li>la syntaxe JSON elle-même est cassée (US3.1) : message général, sans "fields".</li>
+     * </ul>
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleMessageNotReadable(HttpMessageNotReadableException ex) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("error", "Requête invalide : un ou plusieurs champs ont un format incorrect.");
+        body.put("error", "Requête invalide : le corps JSON est mal formé");
 
         if (ex.getMostSpecificCause() instanceof MismatchedInputException mismatch && !mismatch.getPath().isEmpty()) {
             // Le dernier élément du chemin est le nom du champ JSON concerné
@@ -49,6 +66,7 @@ public class GlobalExceptionHandler {
                 String message = "nombrePersonnes".equals(champ)
                         ? "Le nombre de participants doit être un entier supérieur ou égal à 1."
                         : "Format invalide pour ce champ.";
+                body.put("error", "Requête invalide : un ou plusieurs champs ont un format incorrect.");
                 body.put("fields", Map.of(champ, message));
             }
         }
@@ -62,6 +80,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({BadCredentialsException.class, UsernameNotFoundException.class, AuthenticationException.class})
     public ResponseEntity<Map<String, String>> handleAuthenticationFailure(Exception ex) {
+        if (ex instanceof DisabledException) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Compte désactivé", "message", "Votre compte est désactivé. Veuillez contacter le gérant."));
+        }
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("error", "Email ou mot de passe incorrect"));
     }
@@ -93,6 +115,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MotDePasseIncorrectException.class)
     public ResponseEntity<Map<String, String>> handleMotDePasseIncorrect(MotDePasseIncorrectException ex) {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(ParametresInvalidesException.class)
+    public ResponseEntity<Map<String, Object>> handleParametresInvalides(ParametresInvalidesException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "Validation echouee");
+        body.put("fields", ex.getFields());
+        return ResponseEntity.badRequest().body(body);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

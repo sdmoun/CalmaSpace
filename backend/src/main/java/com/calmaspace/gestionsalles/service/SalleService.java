@@ -1,17 +1,23 @@
 package com.calmaspace.gestionsalles.service;
 
 import com.calmaspace.gestionsalles.dto.SalleRequest;
+import com.calmaspace.gestionsalles.dto.ReservationSalleResponse;
 import com.calmaspace.gestionsalles.exception.NomSalleDejaUtiliseException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
 import com.calmaspace.gestionsalles.model.Salle;
+import com.calmaspace.gestionsalles.model.StatutReservation;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
+import com.calmaspace.gestionsalles.repository.ReservationRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Collator;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -25,9 +31,17 @@ import java.util.stream.Collectors;
 public class SalleService {
 
     private final SalleRepository salleRepository;
+    private final ReservationRepository reservationRepository;
 
     public SalleService(SalleRepository salleRepository) {
         this.salleRepository = salleRepository;
+        this.reservationRepository = null;
+    }
+
+    @Autowired
+    public SalleService(SalleRepository salleRepository, ReservationRepository reservationRepository) {
+        this.salleRepository = salleRepository;
+        this.reservationRepository = reservationRepository;
     }
 
     /**
@@ -112,6 +126,33 @@ public class SalleService {
     }
 
     /**
+     * US3.1 / GDS-73 : enregistre une nouvelle salle, active, donc immédiatement proposée à la réservation.
+     * Reçoit uniquement des données déjà validées par {@link SalleValidator}.
+     *
+     * @throws NomSalleDejaUtiliseException si une salle (active ou non) porte déjà ce nom,
+     *         sans tenir compte de la casse ni des espaces superflus.
+     */
+    @Transactional
+    public Salle creer(SalleValidator.SalleValidee donnees) {
+        String messageDoublon = "Une salle porte déjà ce nom : " + donnees.nom();
+
+        // 1re protection : vérification avant insertion, pour un message clair dans le cas courant
+        if (salleRepository.existsByNomNormalise(Salle.normaliserNom(donnees.nom()))) {
+            throw new NomSalleDejaUtiliseException(messageDoublon);
+        }
+
+        Salle salle = new Salle(donnees.nom(), donnees.type(), donnees.capacite(), donnees.equipements());
+        try {
+            // saveAndFlush envoie l'INSERT tout de suite, pour attraper ici une éventuelle violation de contrainte
+            return salleRepository.saveAndFlush(salle);
+        } catch (DataIntegrityViolationException ex) {
+            // 2e protection : deux ajouts simultanés du même nom passent tous deux la vérification
+            // ci-dessus ; l'index UNIQUE de la base refuse alors le second.
+            throw new NomSalleDejaUtiliseException(messageDoublon);
+        }
+    }
+
+    /**
      * Met à jour les caractéristiques d'une salle existante en vérifiant l'unicité du nom.
      */
     @Transactional
@@ -120,7 +161,8 @@ public class SalleService {
                 .orElseThrow(() -> new SalleIntrouvableException("Salle introuvable"));
 
         String nomNettoye = request.nom().trim();
-        if (salleRepository.existsByNomIgnoreCaseAndIdNot(nomNettoye, id)) {
+        // US3.1 : même règle d'unicité que l'ajout (casse et espaces ignorés), alignée sur l'index UNIQUE
+        if (salleRepository.existsByNomNormaliseAndIdNot(Salle.normaliserNom(nomNettoye), id)) {
             throw new NomSalleDejaUtiliseException("Une salle porte déjà ce nom");
         }
 
@@ -128,8 +170,28 @@ public class SalleService {
         salle.setType(request.type());
         salle.setCapacite(request.capacite());
         salle.setEquipements(new LinkedHashSet<>(request.equipements()));
-        salle.setActive(request.active());
 
+        return salleRepository.save(salle);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationSalleResponse> reservationsFuturesConfirmees(Long salleId) {
+        if (!salleRepository.existsById(salleId)) {
+            throw new SalleIntrouvableException("Salle introuvable");
+        }
+        LocalDateTime maintenant = LocalDateTime.now();
+        return reservationRepository.findBySalleIdAndStatutAndDateGreaterThanEqualOrderByDateAscHeureDebutAsc(
+                        salleId, StatutReservation.CONFIRMEE, maintenant.toLocalDate()).stream()
+                .filter(reservation -> reservation.getDate().atTime(reservation.getHeureDebut()).isAfter(maintenant))
+                .map(ReservationSalleResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public Salle changerStatut(Long salleId, boolean active) {
+        Salle salle = salleRepository.findById(salleId)
+                .orElseThrow(() -> new SalleIntrouvableException("Salle introuvable"));
+        salle.setActive(active);
         return salleRepository.save(salle);
     }
 

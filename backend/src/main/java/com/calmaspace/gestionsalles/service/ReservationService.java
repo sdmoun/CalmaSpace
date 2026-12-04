@@ -17,7 +17,6 @@ import com.calmaspace.gestionsalles.repository.SalleRepository;
 import com.calmaspace.gestionsalles.repository.TarifSalleRepository;
 import com.calmaspace.gestionsalles.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
@@ -51,9 +50,7 @@ public class ReservationService {
     private final SalleRepository salleRepository;
     private final TarifSalleRepository tarifSalleRepository;
     private final ReservationValidator reservationValidator;
-
-    @Value("${app.reservation.battement-minutes:15}")
-    private long battementMinutes;
+    private final ParametresService parametresService;
 
     /**
      * Retourne les réservations du client authentifié séparées en « à venir » (tri croissant)
@@ -292,6 +289,7 @@ public class ReservationService {
             LocalTime heureFin,
             Long excludeId
     ) {
+        long battementMinutes = parametresService.getParametres().getBattementMinutes();
         LocalTime heureDebutElargie = ReservationRules.soustraireSansPasserAvantMinuit(heureDebut, battementMinutes);
         LocalTime heureFinElargie = ReservationRules.ajouterSansDepasserMinuit(heureFin, battementMinutes);
 
@@ -300,11 +298,11 @@ public class ReservationService {
 
         if (!conflits.isEmpty()) {
             Reservation conflit = conflits.get(0);
-            throw new CreneauIndisponibleException(messageConflit(salle, conflit));
+            throw new CreneauIndisponibleException(messageConflit(salle, conflit, battementMinutes));
         }
     }
 
-    private String messageConflit(Salle salle, Reservation conflit) {
+    private String messageConflit(Salle salle, Reservation conflit, long battementMinutes) {
         DateTimeFormatter formatHeure = DateTimeFormatter.ofPattern("HH:mm");
         LocalTime finDisponibilite = ReservationRules.ajouterSansDepasserMinuit(conflit.getHeureFin(), battementMinutes);
         return "La salle " + salle.getNom() + " est déjà réservée de "

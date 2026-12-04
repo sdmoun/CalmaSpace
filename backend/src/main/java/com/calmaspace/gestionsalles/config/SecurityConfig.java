@@ -61,7 +61,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/clients/**").hasRole(Role.GERANT.name())
                         .requestMatchers("/api/agents/**").hasRole(Role.GERANT.name())
+                        .requestMatchers("/api/parametres/**").hasRole(Role.GERANT.name())
                         .requestMatchers(HttpMethod.GET, "/api/salles/disponibles", "/api/salles/equipements")
                                 .hasAnyRole(Role.CLIENT.name(), Role.AGENT_SUIVI.name(), Role.GERANT.name())
                         .requestMatchers(HttpMethod.GET, "/api/salles/*/details")
@@ -83,7 +85,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(List.of("http://localhost:5173"));
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
 
