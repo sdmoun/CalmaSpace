@@ -70,6 +70,7 @@ npm test
       "id": 1,
       "salleId": 4,
       "salleNom": "Salle Horizon",
+      "typeSalle": "Salle de réunion",
       "date": "2026-12-10",
       "heureDebut": "14:00:00",
       "heureFin": "16:00:00",

@@ -136,6 +136,7 @@ export default function MesReservationsPage() {
                   <thead>
                     <tr>
                       <th>Salle</th>
+                      <th>Type de salle</th>
                       <th>Date</th>
                       <th>Créneau</th>
                       <th>Nature</th>
@@ -148,6 +149,7 @@ export default function MesReservationsPage() {
                     {displayedList.map((reservation) => (
                       <tr key={reservation.id}>
                         <th scope="row">{reservation.salleNom}</th>
+                        <td>{reservation.typeSalle || "-"}</td>
                         <td>{formatDate(reservation.date)}</td>
                         <td>
                           {formatTime(reservation.heureDebut)} - {formatTime(reservation.heureFin)}

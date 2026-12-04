@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -117,11 +117,11 @@ describe("MesReservationsPage", () => {
 
   // Dates lointaines pour que les tests ne deviennent pas « passés » avec le temps
   const aVenirNonPayee = {
-    id: 1, salleId: 4, salleNom: "Salle Horizon", date: "2030-01-15",
+    id: 1, salleId: 4, salleNom: "Salle Horizon", typeSalle: "Salle de réunion", date: "2030-01-15",
     heureDebut: "14:00:00", heureFin: "16:00:00", nature: "REUNION",
     libelleNature: "Réunion", nombrePersonnes: 3, payee: false, prix: 50,
   };
-  const aVenirPayee = { ...aVenirNonPayee, id: 2, salleNom: "Salle Zen", payee: true };
+  const aVenirPayee = { ...aVenirNonPayee, id: 2, salleNom: "Salle Zen", typeSalle: "Box individuel", payee: true };
   const sallesActives = [
     { id: 4, nom: "Salle Horizon", type: "Salle de réunion", capacite: 8, equipements: [] },
     { id: 5, nom: "Box Solo", type: "Box individuel", capacite: 1, equipements: [] },
@@ -207,5 +207,16 @@ describe("MesReservationsPage", () => {
     expect(estModifiable({ ...aVenirNonPayee, date: "2030-01-16", payee: true }, maintenant)).toBe(false);
     // Commencée à 14:00, il est 14:30
     expect(estModifiable(aVenirNonPayee, maintenant)).toBe(false);
+  });
+
+  it("affiche le type de salle de chaque réservation dans le tableau", async () => {
+    simulerApi();
+    afficher();
+
+    expect(await screen.findByRole("columnheader", { name: "Type de salle" })).toBeInTheDocument();
+    const ligneHorizon = screen.getByRole("row", { name: /Salle Horizon/ });
+    const ligneZen = screen.getByRole("row", { name: /Salle Zen/ });
+    expect(within(ligneHorizon).getByText("Salle de réunion")).toBeInTheDocument();
+    expect(within(ligneZen).getByText("Box individuel")).toBeInTheDocument();
   });
 });

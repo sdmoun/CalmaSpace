@@ -354,6 +354,7 @@ public class ReservationService {
                 reservation.getId(),
                 reservation.getSalle().getId(),
                 reservation.getSalle().getNom(),
+                reservation.getSalle().getType().getLibelle(),
                 reservation.getDate(),
                 reservation.getHeureDebut(),
                 reservation.getHeureFin(),
