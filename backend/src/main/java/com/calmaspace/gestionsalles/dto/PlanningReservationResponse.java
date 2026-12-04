@@ -22,6 +22,8 @@ public record PlanningReservationResponse(
         // US5.10 : nécessaires pour que l'agent modifie la réservation depuis le planning
         // (l'API de modification attend l'email du client ; le type filtre les natures possibles)
         String clientEmail,
-        String typeSalle
+        String typeSalle,
+        // Une réservation payée n'est plus modifiable : le planning masque alors le bouton « Modifier »
+        boolean payee
 ) {
 }

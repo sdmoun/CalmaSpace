@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
 import ReservationForm from "../components/ReservationForm";
+import { estModifiable } from "../utils/reservations";
 
 // Date du jour au format AAAA-MM-JJ (fuseau local, pas UTC) pour le champ <input type="date">
 function aujourdHui() {
@@ -135,14 +136,21 @@ export default function SuiviPage() {
                         {r.salleCapacite ? ` / ${r.salleCapacite}` : ""}
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          aria-label={`Modifier la réservation ${r.salleNom} de ${formatTime(r.heureDebut)}`}
-                          onClick={() => ouvrirModification(r)}
-                        >
-                          Modifier
-                        </button>
+                        {/* Ni payée, ni commencée/passée : sinon le serveur refuserait la modification */}
+                        {estModifiable(r) ? (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            aria-label={`Modifier la réservation ${r.salleNom} de ${formatTime(r.heureDebut)}`}
+                            onClick={() => ouvrirModification(r)}
+                          >
+                            Modifier
+                          </button>
+                        ) : (
+                          <span className="subtitle">
+                            {r.payee ? "Payée : non modifiable" : "Commencée ou passée"}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

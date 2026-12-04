@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
 import ReservationForm from "../components/ReservationForm";
+import { estModifiable } from "../utils/reservations";
 
 function formatDate(dateStr) {
   if (!dateStr) return "-";
@@ -13,14 +14,6 @@ function formatDate(dateStr) {
 function formatTime(timeStr) {
   if (!timeStr) return "-";
   return timeStr.slice(0, 5);
-}
-
-// US5.9 CA5 : modifiable seulement si non payée et pas encore commencée.
-// (Simple confort d'affichage : le serveur refuse de toute façon les autres cas.)
-export function estModifiable(reservation, maintenant = new Date()) {
-  if (reservation.payee) return false;
-  const debut = new Date(`${reservation.date}T${formatTime(reservation.heureDebut)}`);
-  return debut > maintenant;
 }
 
 export default function MesReservationsPage() {

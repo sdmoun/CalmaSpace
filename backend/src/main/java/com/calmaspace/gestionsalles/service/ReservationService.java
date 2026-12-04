@@ -121,7 +121,7 @@ public class ReservationService {
             throw new AccessDeniedException("Vous ne pouvez pas modifier la réservation d'un autre client.");
         }
         // US5.9 CA5 : seules les réservations à venir et non payées sont modifiables par le client
-        verifierModifiableParLeClient(reservation, LocalDateTime.now());
+        verifierEncoreModifiable(reservation, LocalDateTime.now());
         return modifierReservation(
                 reservation,
                 client,
@@ -135,12 +135,12 @@ public class ReservationService {
     }
 
     /**
-     * US5.9 CA5 : un client ne peut plus modifier une réservation déjà payée (le prix pourrait
-     * changer après le paiement) ni une réservation déjà commencée ou passée.
+     * US5.9 CA5 (client) et US5.10 (agent de suivi / gérant) : on ne peut plus modifier une réservation
+     * déjà payée (le prix changerait après le paiement) ni une réservation déjà commencée ou passée.
      * {@code maintenant} est passé en paramètre (et non lu ici) pour pouvoir tester la règle
      * avec une heure fixe.
      */
-    void verifierModifiableParLeClient(Reservation reservation, LocalDateTime maintenant) {
+    void verifierEncoreModifiable(Reservation reservation, LocalDateTime maintenant) {
         if (reservation.isPayee()) {
             throw new IllegalArgumentException(
                     "Cette réservation est déjà payée : elle ne peut plus être modifiée.");
@@ -179,6 +179,8 @@ public class ReservationService {
     ) {
         User client = trouverClientParEmail(request.clientEmail().trim());
         Reservation reservation = trouverReservation(reservationId);
+        // Même règle que pour le client : ni payée, ni commencée/passée
+        verifierEncoreModifiable(reservation, LocalDateTime.now());
         return modifierReservation(
                 reservation,
                 client,
@@ -280,7 +282,8 @@ public class ReservationService {
                 reservation.getNombrePersonnes(),
                 nomClient.isEmpty() ? client.getEmail() : nomClient,
                 client.getEmail(),
-                reservation.getSalle().getType().getLibelle()
+                reservation.getSalle().getType().getLibelle(),
+                reservation.isPayee()
         );
     }
 
