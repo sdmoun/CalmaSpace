@@ -19,7 +19,6 @@ export default function ModifierSallePage() {
     type: "BOX_INDIVIDUEL",
     capacite: "",
     equipementsTexte: "",
-    active: true,
   });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -47,7 +46,6 @@ export default function ModifierSallePage() {
           equipementsTexte: Array.isArray(data.equipements)
             ? data.equipements.join(", ")
             : "",
-          active: Boolean(data.active),
         });
       })
       .catch((err) => {
@@ -130,7 +128,6 @@ export default function ModifierSallePage() {
         type: form.type,
         capacite: Number(form.capacite),
         equipements,
-        active: form.active,
       });
 
       navigate("/salles", {
@@ -241,17 +238,6 @@ export default function ModifierSallePage() {
                 setForm({ ...form, equipementsTexte: e.target.value })
               }
             />
-          </label>
-
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={form.active}
-              onChange={(e) => setForm({ ...form, active: e.target.checked })}
-            />
-            <span>
-              Statut : {form.active ? "Active" : "Désactivée"}
-            </span>
           </label>
 
           <div className="form-actions">

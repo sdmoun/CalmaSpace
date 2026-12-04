@@ -47,6 +47,9 @@ class ReservationServiceTest {
     @Mock
     private ReservationValidator reservationValidator;
 
+    @Mock
+    private ParametresService parametresService;
+
     @InjectMocks
     private ReservationService reservationService;
 

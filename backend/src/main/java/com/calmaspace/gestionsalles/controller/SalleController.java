@@ -5,6 +5,9 @@ import com.calmaspace.gestionsalles.dto.ReferentielSalleResponse;
 import com.calmaspace.gestionsalles.dto.SalleRequest;
 import com.calmaspace.gestionsalles.dto.SalleDetailsResponse;
 import com.calmaspace.gestionsalles.dto.SalleResponse;
+import com.calmaspace.gestionsalles.dto.ChangeSalleStatusResponse;
+import com.calmaspace.gestionsalles.dto.ChangeSalleStatusRequest;
+import com.calmaspace.gestionsalles.dto.ReservationSalleResponse;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.TypeSalle;
 import com.calmaspace.gestionsalles.service.SalleService;
@@ -12,9 +15,11 @@ import com.calmaspace.gestionsalles.service.SalleValidator;
 import com.calmaspace.gestionsalles.service.TarifService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -126,6 +131,26 @@ public class SalleController {
                                                      @Valid @RequestBody SalleRequest request) {
         Salle salleModifiee = salleService.modifier(id, request);
         return ResponseEntity.ok(SalleResponse.from(salleModifiee));
+    }
+
+    @PatchMapping("/{id}/statut")
+    @PreAuthorize("hasRole('GERANT')")
+    public ResponseEntity<ChangeSalleStatusResponse> changerStatut(
+            @PathVariable Long id, @RequestBody ChangeSalleStatusRequest request) {
+        List<ReservationSalleResponse> reservations = request.active()
+                ? List.of() : salleService.reservationsFuturesConfirmees(id);
+        if (!request.active() && !request.confirmerReservationsFutures() && !reservations.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ChangeSalleStatusResponse(true, true, reservations));
+        }
+        Salle salle = salleService.changerStatut(id, request.active());
+        return ResponseEntity.ok(new ChangeSalleStatusResponse(salle.isActive(), false, reservations));
+    }
+
+    @GetMapping("/{id}/reservations-futures")
+    @PreAuthorize("hasRole('GERANT')")
+    public ResponseEntity<List<ReservationSalleResponse>> reservationsFutures(@PathVariable Long id) {
+        return ResponseEntity.ok(salleService.reservationsFuturesConfirmees(id));
     }
 
     /**

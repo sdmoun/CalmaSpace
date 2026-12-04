@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -56,6 +57,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({BadCredentialsException.class, UsernameNotFoundException.class, AuthenticationException.class})
     public ResponseEntity<Map<String, String>> handleAuthenticationFailure(Exception ex) {
+        if (ex instanceof DisabledException) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Compte désactivé", "message", "Votre compte est désactivé. Veuillez contacter le gérant."));
+        }
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(Map.of("error", "Email ou mot de passe incorrect"));
     }
@@ -87,6 +92,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MotDePasseIncorrectException.class)
     public ResponseEntity<Map<String, String>> handleMotDePasseIncorrect(MotDePasseIncorrectException ex) {
         return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(ParametresInvalidesException.class)
+    public ResponseEntity<Map<String, Object>> handleParametresInvalides(ParametresInvalidesException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "Validation echouee");
+        body.put("fields", ex.getFields());
+        return ResponseEntity.badRequest().body(body);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

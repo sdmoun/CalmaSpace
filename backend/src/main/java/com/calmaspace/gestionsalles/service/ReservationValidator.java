@@ -1,34 +1,36 @@
 package com.calmaspace.gestionsalles.service;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.calmaspace.gestionsalles.model.Parametres;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 
 /**
- * Validateur unique des règles de créneau horaire d'une réservation (US5.5).
+ * Validateur unique des règles de créneau horaire d'une réservation (US5.5, étendu par US5.1).
  * Partagé par tous les parcours de création et modification (client et agent de suivi).
+ *
+ * <p>Les horaires d'ouverture et la durée maximale sont relus en base à chaque appel via
+ * {@link ParametresService} (aucun cache) : une modification des paramètres par le gérant
+ * s'applique donc immédiatement aux nouvelles réservations (US5.1 CA3), sans jamais affecter les
+ * réservations déjà enregistrées (US5.1 CA4).
  */
 @Component
 public class ReservationValidator {
 
-    private final long dureeMaxMinutes;
+    private static final DateTimeFormatter FORMAT_HEURE = DateTimeFormatter.ofPattern("HH:mm");
 
-    public ReservationValidator(@Value("${app.reservation.duree-max-minutes:120}") long dureeMaxMinutes) {
-        if (dureeMaxMinutes <= 0) {
-            throw new IllegalArgumentException("La durée maximale configurée doit être strictement positive.");
-        }
-        this.dureeMaxMinutes = dureeMaxMinutes;
-    }
+    private final ParametresService parametresService;
 
-    public long getDureeMaxMinutes() {
-        return dureeMaxMinutes;
+    public ReservationValidator(ParametresService parametresService) {
+        this.parametresService = parametresService;
     }
 
     /**
-     * Valide que l'heure de fin est postérieure à l'heure de début (CA4)
-     * et que la durée ne dépasse pas la limite configurée (CA1, CA2).
+     * Valide que l'heure de fin est postérieure à l'heure de début, que le créneau est compris
+     * dans les horaires d'ouverture (US5.1 CA3) et que la durée ne dépasse pas la limite
+     * configurée (0 = pas de limite).
      */
     public void validerCreneau(LocalTime heureDebut, LocalTime heureFin) {
         if (heureDebut == null || heureFin == null) {
@@ -38,11 +40,23 @@ public class ReservationValidator {
             throw new IllegalArgumentException("L'heure de fin doit être postérieure à l'heure de début.");
         }
 
-        long dureeMinutes = Duration.between(heureDebut, heureFin).toMinutes();
-        if (dureeMinutes > dureeMaxMinutes) {
+        Parametres parametres = parametresService.getParametres();
+
+        if (heureDebut.isBefore(parametres.getHeureOuverture()) || heureFin.isAfter(parametres.getHeureFermeture())) {
             throw new IllegalArgumentException(
-                    "La durée maximale d'une réservation est de " + formaterDuree(dureeMaxMinutes) + "."
+                    "Hors des horaires d'ouverture (" + parametres.getHeureOuverture().format(FORMAT_HEURE)
+                            + "–" + parametres.getHeureFermeture().format(FORMAT_HEURE) + ")."
             );
+        }
+
+        int dureeMaxMinutes = parametres.getDureeMaxMinutes();
+        if (dureeMaxMinutes > 0) {
+            long dureeMinutes = Duration.between(heureDebut, heureFin).toMinutes();
+            if (dureeMinutes > dureeMaxMinutes) {
+                throw new IllegalArgumentException(
+                        "La durée maximale d'une réservation est de " + formaterDuree(dureeMaxMinutes) + "."
+                );
+            }
         }
     }
 
