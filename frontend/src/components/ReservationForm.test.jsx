@@ -4,7 +4,7 @@ import apiClient from "../api/client";
 import ReservationForm, { formatDuree, formatMontant } from "./ReservationForm";
 
 vi.mock("../api/client", () => ({
-  default: { post: vi.fn(), get: vi.fn() },
+  default: { post: vi.fn(), get: vi.fn(), put: vi.fn() },
 }));
 
 const estimation45 = {
@@ -417,5 +417,57 @@ describe("ReservationForm", () => {
     expect(formatDuree(45)).toBe("45 min");
     expect(formatDuree(65)).toBe("1 h 05");
     expect(formatMontant(45)).toBe("45 DT");
+  });
+
+  // ---------- Modification d'une réservation dont la nature n'est plus possible dans sa salle ----------
+
+  // Exemple réel : « Formation de groupe » dans une salle de réunion (créée avant la règle du type de salle)
+  const sallesModif = [
+    { id: 7, nom: "revision", type: "Salle de réunion", capacite: 14 },
+    { id: 8, nom: "Atelier", type: "Salle de formation", capacite: 20 },
+  ];
+  const formationEnSalleDeReunion = {
+    id: 30, salleId: 7, date: "2030-12-05", heureDebut: "09:00:00", heureFin: "11:00:00",
+    nombrePersonnes: 12, nature: "FORMATION_GROUPE",
+  };
+
+  it("nature d'origine impossible dans la salle : la nature affichée est celle envoyée, avec un message", async () => {
+    apiClient.put.mockResolvedValue({ data: { ...formationEnSalleDeReunion, nature: "REUNION", prix: 60 } });
+    render(<ReservationForm reservation={formationEnSalleDeReunion} salles={sallesModif} />);
+
+    // Seule « Réunion » est proposée, et c'est bien la valeur du formulaire
+    expect(optionsAffichees()).toEqual(["Réunion"]);
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REUNION");
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "La nature d'origine « Formation de groupe » n'est pas possible dans cette salle : « Réunion » est sélectionnée à la place."
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+
+    // Avant la correction : nature « FORMATION_GROUPE » envoyée -> refus du serveur
+    await screen.findByText("Votre réservation a bien été modifiée.");
+    expect(apiClient.put).toHaveBeenCalledWith("/reservations/30", expect.objectContaining({ nature: "REUNION" }));
+  });
+
+  it("changer pour une salle où la nature d'origine est possible : le client peut la choisir", async () => {
+    apiClient.put.mockResolvedValue({ data: { ...formationEnSalleDeReunion, salleId: 8, prix: 100 } });
+    render(<ReservationForm reservation={formationEnSalleDeReunion} salles={sallesModif} />);
+
+    fireEvent.change(screen.getByLabelText("Salle"), { target: { value: "8" } });
+    // En salle de formation, seule « Formation de groupe » est possible
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("FORMATION_GROUPE");
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await screen.findByText("Votre réservation a bien été modifiée.");
+    expect(apiClient.put).toHaveBeenCalledWith("/reservations/30",
+      expect.objectContaining({ salleId: 8, nature: "FORMATION_GROUPE" }));
+  });
+
+  it("nature d'origine possible dans la salle : aucun message, elle est conservée", () => {
+    render(<ReservationForm reservation={{ ...formationEnSalleDeReunion, nature: "REUNION" }} salles={sallesModif} />);
+
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REUNION");
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 });
