@@ -8,6 +8,31 @@ const NATURES = [
   { value: "FORMATION_GROUPE", label: "Formation de groupe" },
 ];
 
+// Types de salle acceptés pour chaque type de réservation.
+// Copie du tableau de ReservationValidator (backend) : ici, c'est seulement pour n'afficher que
+// les choix possibles. La vraie règle reste appliquée par le serveur, qui refuse le reste.
+const SALLES_PAR_NATURE = {
+  REVISION_PERSONNELLE: ["BOX_INDIVIDUEL", "SALLE_DE_GROUPE"],
+  TACHE_PERSONNELLE: ["BOX_INDIVIDUEL", "SALLE_DE_GROUPE"],
+  REUNION: ["SALLE_DE_GROUPE", "SALLE_DE_REUNION"],
+  FORMATION_GROUPE: ["SALLE_DE_GROUPE", "SALLE_DE_FORMATION"],
+};
+
+// L'API des salles renvoie le libellé (« Salle de réunion ») : on le convertit en code.
+const CODE_PAR_LIBELLE_TYPE = {
+  "Box individuel": "BOX_INDIVIDUEL",
+  "Salle de groupe": "SALLE_DE_GROUPE",
+  "Salle de réunion": "SALLE_DE_REUNION",
+  "Salle de formation": "SALLE_DE_FORMATION",
+};
+
+// Types de réservation proposés pour une salle. Type inconnu (ex. mode agent) -> tous.
+export function naturesPourTypeSalle(typeSalle) {
+  const code = CODE_PAR_LIBELLE_TYPE[typeSalle] || typeSalle;
+  const possibles = NATURES.filter((item) => SALLES_PAR_NATURE[item.value].includes(code));
+  return possibles.length > 0 ? possibles : NATURES;
+}
+
 // Même message que le backend (US5.4 CA3)
 const MESSAGE_NOMBRE_PERSONNES =
   "Le nombre de participants doit être un entier supérieur ou égal à 1.";
@@ -33,16 +58,19 @@ function formatTime(timeStr) {
 
 export default function ReservationForm({
   salleId: initialSalleId = "",
+  typeSalle = "",
   isAgentMode = false,
   onSuccess,
 }) {
+  const naturesPossibles = naturesPourTypeSalle(typeSalle);
   const [clientEmail, setClientEmail] = useState("");
   const [salleId, setSalleId] = useState(initialSalleId ? String(initialSalleId) : "");
   const [date, setDate] = useState("");
   const [heureDebut, setHeureDebut] = useState("09:00");
   const [heureFin, setHeureFin] = useState("11:00");
   const [nombrePersonnes, setNombrePersonnes] = useState(1);
-  const [nature, setNature] = useState("REVISION_PERSONNELLE");
+  // Présélectionne le premier type possible pour cette salle (ex. « Réunion » dans une salle de réunion)
+  const [nature, setNature] = useState(naturesPossibles[0].value);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [recap, setRecap] = useState(null);
@@ -186,7 +214,7 @@ export default function ReservationForm({
       <label>
         Nature de la réservation
         <select required value={nature} onChange={(e) => setNature(e.target.value)}>
-          {NATURES.map((item) => (
+          {naturesPossibles.map((item) => (
             <option key={item.value} value={item.value}>{item.label}</option>
           ))}
         </select>

@@ -218,4 +218,35 @@ describe("ReservationForm", () => {
     // Le client peut corriger le nombre sans tout ressaisir
     expect(screen.getByLabelText("Nombre de participants")).toHaveValue(9);
   });
+
+  // ---------- Type de salle / type de réservation ----------
+
+  // Récupère les libellés affichés dans la liste « Nature de la réservation »
+  const optionsAffichees = () =>
+    Array.from(screen.getByLabelText("Nature de la réservation").options).map((o) => o.textContent);
+
+  it("ne propose que les types de réservation possibles pour un box individuel", () => {
+    render(<ReservationForm salleId={6} typeSalle="Box individuel" />);
+
+    expect(optionsAffichees()).toEqual(["Révision personnelle", "Tâche personnelle"]);
+  });
+
+  it("présélectionne « Réunion » dans une salle de réunion (la révision n'y est pas possible)", () => {
+    render(<ReservationForm salleId={6} typeSalle="Salle de réunion" />);
+
+    expect(optionsAffichees()).toEqual(["Réunion"]);
+    expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REUNION");
+  });
+
+  it("propose les 4 types dans une salle de groupe", () => {
+    render(<ReservationForm salleId={6} typeSalle="Salle de groupe" />);
+
+    expect(optionsAffichees()).toHaveLength(4);
+  });
+
+  it("propose tous les types quand le type de salle est inconnu (mode agent) : le serveur tranche", () => {
+    render(<ReservationForm isAgentMode />);
+
+    expect(optionsAffichees()).toHaveLength(4);
+  });
 });

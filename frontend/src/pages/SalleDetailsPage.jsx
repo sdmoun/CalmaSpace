@@ -118,7 +118,7 @@ export default function SalleDetailsPage() {
             </section>
 
             <section style={{ marginTop: "1.5rem" }}>
-              <ReservationForm salleId={salle.id} />
+              <ReservationForm salleId={salle.id} typeSalle={salle.type} />
             </section>
           </>
         )}
