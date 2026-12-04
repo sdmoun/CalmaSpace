@@ -23,6 +23,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -665,5 +666,125 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.error", containsString("passée")));
 
         verifierInchangee(passee);
+    }
+
+    // ---------- US5.10 (GDS-449) : l'agent de suivi modifie la réservation d'un client ----------
+
+    private Reservation reservationDeA(LocalDate date) {
+        return reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+    }
+
+    private ResultActions agentModifie(
+            User qui, Reservation reservation, String heureDebut, String heureFin, int personnes, String nature)
+            throws Exception {
+        String body = """
+                {"clientEmail":"clientA.res@test.com","salleId":%d,"date":"%s","heureDebut":"%s","heureFin":"%s","nombrePersonnes":%d,"nature":"%s"}
+                """.formatted(salleA.getId(), reservation.getDate(), heureDebut, heureFin, personnes, nature);
+        return mockMvc.perform(put("/api/suivi/reservations/" + reservation.getId())
+                .header("Authorization", "Bearer " + tokenPour(qui))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
+    }
+
+    @Test
+    void agentDeSuivi_modifieLaReservationDUnClient_estEnregistreeEnBase() throws Exception {
+        // CA1 : l'agent de suivi peut modifier ; cas nominal enregistré en base
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(30));
+
+        agentModifie(agentSuivi, deA, "13:00", "14:30", 4, "REUNION")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.heureDebut").value("13:00:00"))
+                .andExpect(jsonPath("$.nombrePersonnes").value(4));
+
+        Reservation enBase = reservationRepository.findById(deA.getId()).orElseThrow();
+        assertThat(enBase.getHeureDebut()).isEqualTo(LocalTime.of(13, 0));
+        assertThat(enBase.getHeureFin()).isEqualTo(LocalTime.of(14, 30));
+        assertThat(enBase.getNombrePersonnes()).isEqualTo(4);
+        assertThat(enBase.getClient().getId()).isEqualTo(clientA.getId());
+    }
+
+    @Test
+    void gerant_peutAussiModifierLaReservationDUnClient() throws Exception {
+        // CA1 : le gérant a aussi accès
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(31));
+
+        agentModifie(gerant, deA, "11:00", "12:00", 2, "REUNION")
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void client_nePeutPasUtiliserLaModificationAgent_403EtInchangee() throws Exception {
+        // CA1 : un client (même propriétaire) ne passe pas par la route de l'agent
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(32));
+
+        agentModifie(clientA, deA, "11:00", "12:00", 2, "REUNION")
+                .andExpect(status().isForbidden());
+
+        verifierInchangee(deA); // CA3
+    }
+
+    @Test
+    void agentDeSuivi_modificationQuiChevaucheUneAutreReservation_409EtInchangee() throws Exception {
+        // CA2 (chevauchement + battement) et CA3
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(33));
+        reservationRepository.save(new Reservation(
+                salleA, clientB, deA.getDate(), LocalTime.of(14, 0), LocalTime.of(16, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        agentModifie(agentSuivi, deA, "15:00", "16:00", 2, "REUNION")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", containsString("déjà réservée")));
+
+        verifierInchangee(deA);
+    }
+
+    @Test
+    void agentDeSuivi_modificationHorsHorairesDOuverture_400EtInchangee() throws Exception {
+        // CA2 (horaires d'ouverture 08:00-22:00 par défaut) et CA3
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(34));
+
+        agentModifie(agentSuivi, deA, "07:00", "08:30", 2, "REUNION")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("Hors des horaires d'ouverture")));
+
+        verifierInchangee(deA);
+    }
+
+    @Test
+    void agentDeSuivi_modificationDepassantLaDureeMax_400EtInchangee() throws Exception {
+        // CA2 (durée max 2 h par défaut) et CA3
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(35));
+
+        agentModifie(agentSuivi, deA, "09:00", "11:30", 2, "REUNION")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("2 h")));
+
+        verifierInchangee(deA);
+    }
+
+    @Test
+    void agentDeSuivi_modificationDepassantLaCapacite_400EtInchangee() throws Exception {
+        // CA2 (capacité : salleA = 8 places) et CA3
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(36));
+
+        agentModifie(agentSuivi, deA, "09:00", "10:00", 9, "REUNION")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("8 personnes maximum")));
+
+        verifierInchangee(deA);
+    }
+
+    @Test
+    void agentDeSuivi_modificationAvecTypeIncompatibleAvecLaSalle_400EtInchangee() throws Exception {
+        // CA2 (type de salle : pas de formation de groupe dans une salle de réunion) et CA3
+        Reservation deA = reservationDeA(LocalDate.now().plusDays(37));
+
+        agentModifie(agentSuivi, deA, "09:00", "10:00", 2, "FORMATION_GROUPE")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("« Formation de groupe »")));
+
+        verifierInchangee(deA);
     }
 }
