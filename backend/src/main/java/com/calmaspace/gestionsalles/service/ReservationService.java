@@ -9,6 +9,7 @@ import com.calmaspace.gestionsalles.exception.CreneauIndisponibleException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
 import com.calmaspace.gestionsalles.model.NatureReservation;
 import com.calmaspace.gestionsalles.model.Reservation;
+import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.StatutReservation;
 import com.calmaspace.gestionsalles.model.User;
@@ -156,7 +157,7 @@ public class ReservationService {
      */
     @Transactional
     public ClientReservationItemResponse creerReservationParAgent(AgentReservationRequest request) {
-        User client = trouverUtilisateurParEmail(request.clientEmail().trim());
+        User client = trouverClientParEmail(request.clientEmail().trim());
         return creerReservation(
                 client,
                 request.salleId(),
@@ -176,7 +177,7 @@ public class ReservationService {
             Long reservationId,
             AgentReservationRequest request
     ) {
-        User client = trouverUtilisateurParEmail(request.clientEmail().trim());
+        User client = trouverClientParEmail(request.clientEmail().trim());
         Reservation reservation = trouverReservation(reservationId);
         return modifierReservation(
                 reservation,
@@ -277,8 +278,26 @@ public class ReservationService {
                 nature.name(),
                 nature.getLibelle(),
                 reservation.getNombrePersonnes(),
-                nomClient.isEmpty() ? client.getEmail() : nomClient
+                nomClient.isEmpty() ? client.getEmail() : nomClient,
+                client.getEmail(),
+                reservation.getSalle().getType().getLibelle()
         );
+    }
+
+    /**
+     * Client désigné par l'agent (saisie ou modification). Un email inconnu est une erreur de saisie :
+     * on renvoie 400 avec un message clair, et surtout PAS 401 (UsernameNotFoundException), que le
+     * frontend interprète comme une session expirée et qui renverrait l'agent à la page de connexion.
+     */
+    private User trouverClientParEmail(String email) {
+        User client = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Aucun client ne correspond à l'email « " + email + " ». Vérifiez l'adresse saisie."));
+        if (client.getRole() != Role.CLIENT) {
+            throw new IllegalArgumentException(
+                    "Le compte « " + email + " » n'est pas un compte client : une réservation doit être faite pour un client.");
+        }
+        return client;
     }
 
     private User trouverUtilisateurParEmail(String email) {

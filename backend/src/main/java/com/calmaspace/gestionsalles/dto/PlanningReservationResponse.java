@@ -18,6 +18,10 @@ public record PlanningReservationResponse(
         String nature,
         String libelleNature,
         int nombrePersonnes,
-        String client
+        String client,
+        // US5.10 : nécessaires pour que l'agent modifie la réservation depuis le planning
+        // (l'API de modification attend l'email du client ; le type filtre les natures possibles)
+        String clientEmail,
+        String typeSalle
 ) {
 }
