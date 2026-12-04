@@ -87,4 +87,31 @@ describe("SuiviPage — planning du jour (US5.4 CA4)", () => {
 
     expect(await screen.findByText("Accès refusé")).toBeInTheDocument();
   });
+
+  it("garde le message de succès en vert après une saisie, même quand le planning se recharge", async () => {
+    const user = userEvent.setup();
+    apiClient.get.mockResolvedValue({ data: [] });
+    apiClient.post.mockResolvedValue({
+      data: {
+        id: 9, salleId: 4, salleNom: "Salle Horizon", date: "2026-12-20",
+        heureDebut: "09:00:00", heureFin: "11:00:00", nombrePersonnes: 2,
+        nature: "REUNION", libelleNature: "Réunion", payee: false, prix: 50,
+      },
+    });
+    afficherPage();
+
+    await user.type(screen.getByLabelText("Email du client"), "client@calmaspace.com");
+    await user.type(screen.getByLabelText("Identifiant de la salle"), "4");
+    await user.type(screen.getByLabelText("Date"), "2026-12-20");
+    await user.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    const message = await screen.findByText(
+      "La réservation a bien été enregistrée pour client@calmaspace.com."
+    );
+    expect(message).toHaveClass("success");
+    // Le planning a bien été rechargé (chargement initial + rechargement après la saisie)...
+    expect(apiClient.get).toHaveBeenCalledTimes(2);
+    // ...et le bandeau vert est toujours affiché
+    expect(message).toBeInTheDocument();
+  });
 });
