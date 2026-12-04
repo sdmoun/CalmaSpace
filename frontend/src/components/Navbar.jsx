@@ -4,11 +4,13 @@ import { useAuth } from "../context/AuthContext";
 const ROLE_LINKS = {
   CLIENT: [
     { to: "/recherche-salles", label: "Rechercher une salle" },
+    { to: "/occupation-salles", label: "Occupation des salles" },
     { to: "/mes-reservations", label: "Mes réservations" },
     { to: "/profil", label: "Mon profil" },
   ],
   AGENT_SUIVI: [
     { to: "/recherche-salles", label: "Rechercher une salle" },
+    { to: "/occupation-salles", label: "Occupation des salles" },
     { to: "/suivi", label: "Suivi des reservations" },
     { to: "/profil", label: "Mon profil" },
   ],

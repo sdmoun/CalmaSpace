@@ -18,6 +18,7 @@ import SuiviPage from "./pages/SuiviPage";
 import PaiementsPage from "./pages/PaiementsPage";
 import ClientsPage from "./pages/ClientsPage";
 import MesReservationsPage from "./pages/MesReservationsPage";
+import OccupationSallePage from "./pages/OccupationSallePage";
 
 export default function App() {
   return (
@@ -35,6 +36,15 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["CLIENT", "AGENT_SUIVI", "GERANT"]}>
               <RechercheSallesPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/occupation-salles"
+          element={
+            <ProtectedRoute allowedRoles={["CLIENT", "AGENT_SUIVI", "GERANT"]}>
+              <OccupationSallePage />
             </ProtectedRoute>
           }
         />

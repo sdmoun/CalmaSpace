@@ -50,7 +50,15 @@ export default function SalleDetailsPage() {
     <>
       <Navbar />
       <main className="page page-wide">
-        <p><Link to="/recherche-salles">Retour à la recherche</Link></p>
+        <p>
+          <Link to="/recherche-salles">Retour à la recherche</Link>
+          {salle && (
+            <>
+              {" · "}
+              <Link to={`/occupation-salles?salleId=${salle.id}`}>Voir l&apos;occupation sur une journée</Link>
+            </>
+          )}
+        </p>
 
         {loading && <p role="status">Chargement des détails de la salle…</p>}
 
