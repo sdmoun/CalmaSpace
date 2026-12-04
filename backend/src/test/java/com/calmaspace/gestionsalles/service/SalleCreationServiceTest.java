@@ -136,7 +136,7 @@ class SalleCreationServiceTest {
         salleService.creer(salle("Salle A"));
         Salle autre = salleService.creer(salle("Salle B"));
 
-        SalleRequest requete = new SalleRequest("salle   a", TypeSalle.SALLE_DE_REUNION, 8, List.of(), true);
+        SalleRequest requete = new SalleRequest("salle   a", TypeSalle.SALLE_DE_REUNION, 8, List.of());
 
         assertThatThrownBy(() -> salleService.modifier(autre.getId(), requete))
                 .isInstanceOf(NomSalleDejaUtiliseException.class);
