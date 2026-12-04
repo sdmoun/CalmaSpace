@@ -250,4 +250,26 @@ class MesPaiementsControllerTest {
                 .contains("60.000 TND")
                 .contains("Carte bancaire");
     }
+
+    // ---------- Réservation payée SANS reçu (ex. données de démonstration) ----------
+
+    @Test
+    void reservationPayeeEtPasseeSansRecu_apparaitQuandMemeSansBoutonDeRecu() throws Exception {
+        // Comme le DataSeeder : payee = true mais aucun reçu enregistré
+        Reservation payeeSansRecu = reservationRepository.save(new Reservation(salle, alice,
+                LocalDate.now().minusDays(3), LocalTime.of(10, 0), LocalTime.of(12, 0), 2,
+                StatutReservation.CONFIRMEE, NatureReservation.REUNION, true));
+
+        mockMvc.perform(get("/api/reservations/me/paiements").header("Authorization", bearer(alice)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lignes", hasSize(4)))
+                // Après les paiements avec reçu
+                .andExpect(jsonPath("$.lignes[3].reservationId").value(payeeSansRecu.getId()))
+                .andExpect(jsonPath("$.lignes[3].payee").value(true))
+                .andExpect(jsonPath("$.lignes[3].recuId").doesNotExist())
+                // Prix de la réservation : 2 h × 30 DT/h
+                .andExpect(jsonPath("$.lignes[3].montant").value(60.0))
+                // Compté dans le total payé : 30 + 60 (reçus) + 60
+                .andExpect(jsonPath("$.totalPaye").value(150.0));
+    }
 }

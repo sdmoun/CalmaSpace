@@ -22,6 +22,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * US6.6 : historique des paiements du client connecté et accès à SES reçus.
@@ -42,24 +44,43 @@ public class MesPaiementsService {
     public MesPaiementsResponse mesPaiements(String emailClient) {
         User client = trouverClient(emailClient);
         List<LignePaiementClientResponse> lignes = new ArrayList<>();
+        List<Reservation> reservations = reservationRepository.findByClientIdWithSalle(client.getId()).stream()
+                .filter(reservation -> reservation.getStatut() != StatutReservation.ANNULEE)
+                .toList();
+        List<RecuPaiement> recus = recuPaiementRepository
+                .findByReservationClientIdOrderByDateEmissionDescIdDesc(client.getId());
+        Set<Long> reservationsAvecRecu = recus.stream()
+                .map(recu -> recu.getReservation().getId())
+                .collect(Collectors.toSet());
 
         // CA6 : d'abord les réservations pas encore payées (les plus proches en premier), sans reçu
-        reservationRepository.findByClientIdWithSalle(client.getId()).stream()
+        reservations.stream()
                 .filter(reservation -> !reservation.isPayee())
-                .filter(reservation -> reservation.getStatut() != StatutReservation.ANNULEE)
                 .sorted(Comparator.comparing(Reservation::getDate).thenComparing(Reservation::getHeureDebut))
-                .map(this::ligneNonPayee)
+                .map(reservation -> ligneSansRecu(reservation, false))
                 .forEach(lignes::add);
 
         // CA1 : puis les paiements effectués, du plus récent au plus ancien
-        List<RecuPaiement> recus = recuPaiementRepository
-                .findByReservationClientIdOrderByDateEmissionDescIdDesc(client.getId());
         recus.stream().map(MesPaiementsService::lignePayee).forEach(lignes::add);
 
-        // CA2 : total déjà payé (somme des reçus)
+        // Réservations marquées payées mais SANS reçu (ex. données de démonstration du DataSeeder) :
+        // on les montre quand même, pour qu'une réservation payée ne disparaisse jamais de la liste.
+        List<LignePaiementClientResponse> payeesSansRecu = reservations.stream()
+                .filter(Reservation::isPayee)
+                .filter(reservation -> !reservationsAvecRecu.contains(reservation.getId()))
+                .sorted(Comparator.comparing(Reservation::getDate).thenComparing(Reservation::getHeureDebut).reversed())
+                .map(reservation -> ligneSansRecu(reservation, true))
+                .toList();
+        lignes.addAll(payeesSansRecu);
+
+        // CA2 : total déjà payé = montants des reçus + prix des réservations payées sans reçu
         BigDecimal total = recus.stream()
                 .map(RecuPaiement::getMontant)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        total = payeesSansRecu.stream()
+                .map(LignePaiementClientResponse::montant)
+                .filter(montant -> montant != null)
+                .reduce(total, BigDecimal::add);
 
         return new MesPaiementsResponse(total, lignes);
     }
@@ -102,8 +123,9 @@ public class MesPaiementsService {
         );
     }
 
-    private LignePaiementClientResponse ligneNonPayee(Reservation reservation) {
-        // Prix à payer : même calcul que partout ailleurs (US6.2) ; null si aucun tarif configuré
+    /** Réservation sans reçu : non payée (CA6), ou payée sans reçu enregistré. */
+    private LignePaiementClientResponse ligneSansRecu(Reservation reservation, boolean payee) {
+        // Prix : même calcul que partout ailleurs (US6.2) ; null si aucun tarif configuré
         BigDecimal aPayer = reservation.getHeureFin().isAfter(reservation.getHeureDebut())
                 ? tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType())
                         .map(tarif -> CalculateurPrix.calculer(
@@ -117,7 +139,7 @@ public class MesPaiementsService {
                 reservation.getHeureDebut(),
                 reservation.getHeureFin(),
                 aPayer,
-                false,
+                payee,
                 null,
                 null,
                 null,

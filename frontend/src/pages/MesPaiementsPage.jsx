@@ -122,7 +122,7 @@ export default function MesPaiementsPage() {
                   <tbody>
                     {donnees.lignes.map((ligne) => (
                       <tr key={ligne.recuId ? `recu-${ligne.recuId}` : `resa-${ligne.reservationId}`}>
-                        <td>{ligne.payee ? afficherDateHeure(ligne.datePaiement) : "-"}</td>
+                        <td>{ligne.datePaiement ? afficherDateHeure(ligne.datePaiement) : "-"}</td>
                         <th scope="row">{ligne.salleNom}</th>
                         <td>
                           {afficherDate(ligne.dateReservation)}, {afficherHeure(ligne.heureDebut)} - {afficherHeure(ligne.heureFin)}
@@ -134,15 +134,18 @@ export default function MesPaiementsPage() {
                               ? afficherMontant(ligne.montant)
                               : `${afficherMontant(ligne.montant)} (à payer)`}
                         </td>
-                        <td>{ligne.payee ? ligne.modePaiement : "-"}</td>
+                        <td>{ligne.modePaiement || "-"}</td>
                         <td>
-                          {ligne.payee ? ligne.numeroRecu : (
+                          {ligne.numeroRecu ? ligne.numeroRecu : ligne.payee ? (
+                            // Payée mais aucun reçu enregistré (ex. données de démonstration)
+                            <span className="subtitle">Reçu non disponible</span>
+                          ) : (
                             <span className="status-badge status-unpaid">Non payée</span>
                           )}
                         </td>
                         <td>
-                          {/* CA6 : pas de reçu tant que le paiement n'est pas effectué */}
-                          {ligne.payee && (
+                          {/* CA6 : boutons seulement s'il existe un reçu (donc un paiement enregistré) */}
+                          {ligne.recuId && (
                             <div className="form-actions">
                               <button
                                 type="button"

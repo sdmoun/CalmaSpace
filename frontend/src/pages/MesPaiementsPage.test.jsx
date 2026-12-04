@@ -168,6 +168,24 @@ describe("MesPaiementsPage (US6.6)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de télécharger ce reçu.");
   });
 
+  it("réservation payée sans reçu : affichée comme payée, « Reçu non disponible », sans bouton", async () => {
+    apiClient.get.mockResolvedValue({ data: {
+      totalPaye: 60,
+      lignes: [{
+        reservationId: 9, salleNom: "Salle Milo", dateReservation: "2026-12-01",
+        heureDebut: "10:00:00", heureFin: "12:00:00", montant: 60, payee: true,
+        recuId: null, numeroRecu: null, datePaiement: null, modePaiement: null,
+      }],
+    } });
+    afficherPage();
+
+    const ligne = (await screen.findByText("Salle Milo")).closest("tr");
+    expect(within(ligne).getByText("Reçu non disponible")).toBeInTheDocument();
+    expect(within(ligne).getByText("60.000 TND")).toBeInTheDocument();
+    expect(within(ligne).queryByText("Non payée")).not.toBeInTheDocument();
+    expect(within(ligne).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("le menu du client contient « Mes paiements »", async () => {
     simulerApi();
     afficherPage();
