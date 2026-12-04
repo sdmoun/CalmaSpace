@@ -1,15 +1,22 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import apiClient from "../api/client";
-import ReservationForm from "./ReservationForm";
+import ReservationForm, { formatDuree, formatMontant } from "./ReservationForm";
 
 vi.mock("../api/client", () => ({
-  default: { post: vi.fn() },
+  default: { post: vi.fn(), get: vi.fn() },
 }));
+
+const estimation45 = {
+  salleId: 4, typeSalle: "Salle de réunion", dureeMinutes: 90,
+  tarifHoraire: 30, tarifJournalier: 180, prix: 45, plafondJournalierApplique: false,
+};
 
 describe("ReservationForm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // US6.2 : par défaut, l'estimation du prix répond 1 h 30 × 30 DT/h = 45 DT
+    apiClient.get.mockResolvedValue({ data: estimation45 });
   });
 
   it("bloque côté formulaire si l'heure de fin est antérieure ou égale au début", () => {
@@ -327,5 +334,88 @@ describe("ReservationForm", () => {
 
     expect(screen.getByLabelText("Nature de la réservation")).toHaveValue("REVISION_PERSONNELLE");
     expect(optionsAffichees()).toEqual(["Révision personnelle", "Tâche personnelle"]);
+  });
+
+  // ---------- US6.2 (GDS-176) : prix avant de confirmer ----------
+
+  function encadrePrix() {
+    return screen.getByRole("region", { name: "Prix estimé" });
+  }
+
+  it("affiche le prix et le détail du calcul avant le bouton de confirmation (CA1, CA3)", async () => {
+    render(<ReservationForm salleId={4} typeSalle="Salle de réunion" />);
+    fireEvent.change(screen.getByLabelText("Heure de début"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "10:30" } });
+
+    expect(await within(encadrePrix()).findByText("Prix estimé : 45 DT")).toBeInTheDocument();
+    expect(within(encadrePrix()).getByText("1 h 30 × 30 DT/h = 45 DT")).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenLastCalledWith("/reservations/estimation-prix", {
+      params: { salleId: "4", heureDebut: "09:00", heureFin: "10:30" },
+    });
+    // L'encadré est placé avant le bouton « Confirmer la réservation »
+    const bouton = screen.getByRole("button", { name: "Confirmer la réservation" });
+    expect(encadrePrix().compareDocumentPosition(bouton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("met le prix à jour quand les horaires changent (CA1)", async () => {
+    render(<ReservationForm salleId={4} />);
+    expect(await within(encadrePrix()).findByText("Prix estimé : 45 DT")).toBeInTheDocument();
+
+    apiClient.get.mockResolvedValue({ data: { ...estimation45, dureeMinutes: 60, prix: 30 } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "10:00" } });
+
+    expect(await within(encadrePrix()).findByText("Prix estimé : 30 DT")).toBeInTheDocument();
+    expect(within(encadrePrix()).getByText("1 h × 30 DT/h = 30 DT")).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenLastCalledWith("/reservations/estimation-prix", {
+      params: { salleId: "4", heureDebut: "09:00", heureFin: "10:00" },
+    });
+  });
+
+  it("précise quand le plafond journalier s'applique (CA3)", async () => {
+    apiClient.get.mockResolvedValue({
+      data: { ...estimation45, dureeMinutes: 120, tarifJournalier: 40, prix: 40, plafondJournalierApplique: true },
+    });
+    render(<ReservationForm salleId={4} />);
+
+    expect(await within(encadrePrix()).findByText("Prix estimé : 40 DT")).toBeInTheDocument();
+    expect(within(encadrePrix()).getByText("2 h × 30 DT/h, plafonné au tarif journalier de 40 DT")).toBeInTheDocument();
+  });
+
+  it("créneau invalide : pas de prix ni d'appel au serveur, un message explique pourquoi (CA5)", async () => {
+    render(<ReservationForm salleId={4} />);
+    fireEvent.change(screen.getByLabelText("Heure de début"), { target: { value: "14:00" } });
+    fireEvent.change(screen.getByLabelText("Heure de fin"), { target: { value: "13:00" } });
+
+    expect(within(encadrePrix()).getByText(/Choisissez une heure de fin après l.heure de début/)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 400)); // plus que le délai d'attente (300 ms)
+    expect(within(encadrePrix()).queryByText(/DT/)).not.toBeInTheDocument();
+    // Le créneau a changé avant la fin du délai d'attente : aucun appel n'est parti
+    expect(apiClient.get).not.toHaveBeenCalled();
+  });
+
+  it("aucun tarif configuré : affiche le message du serveur, jamais « 0 DT » (CA5)", async () => {
+    apiClient.get.mockRejectedValue({
+      response: { status: 404, data: { error: "Aucun tarif n'est configuré pour les salles de type « Box individuel »." } },
+    });
+    render(<ReservationForm salleId={6} />);
+
+    expect(await within(encadrePrix()).findByText(/Aucun tarif n'est configuré/)).toBeInTheDocument();
+    expect(within(encadrePrix()).queryByText(/DT/)).not.toBeInTheDocument();
+  });
+
+  it("pas d'estimation du prix pour l'agent de suivi", async () => {
+    render(<ReservationForm isAgentMode />);
+
+    expect(screen.queryByRole("region", { name: "Prix estimé" })).not.toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(apiClient.get).not.toHaveBeenCalled();
+  });
+
+  it("formatDuree et formatMontant", () => {
+    expect(formatDuree(90)).toBe("1 h 30");
+    expect(formatDuree(120)).toBe("2 h");
+    expect(formatDuree(45)).toBe("45 min");
+    expect(formatDuree(65)).toBe("1 h 05");
+    expect(formatMontant(45)).toBe("45 DT");
   });
 });

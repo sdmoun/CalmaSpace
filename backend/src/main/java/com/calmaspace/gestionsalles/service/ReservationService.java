@@ -3,15 +3,18 @@ package com.calmaspace.gestionsalles.service;
 import com.calmaspace.gestionsalles.dto.AgentReservationRequest;
 import com.calmaspace.gestionsalles.dto.ClientReservationItemResponse;
 import com.calmaspace.gestionsalles.dto.ClientReservationsResponse;
+import com.calmaspace.gestionsalles.dto.EstimationPrixResponse;
 import com.calmaspace.gestionsalles.dto.PlanningReservationResponse;
 import com.calmaspace.gestionsalles.dto.ReservationRequest;
 import com.calmaspace.gestionsalles.exception.CreneauIndisponibleException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
+import com.calmaspace.gestionsalles.exception.TarifIntrouvableException;
 import com.calmaspace.gestionsalles.model.NatureReservation;
 import com.calmaspace.gestionsalles.model.Reservation;
 import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.model.Salle;
 import com.calmaspace.gestionsalles.model.StatutReservation;
+import com.calmaspace.gestionsalles.model.TarifSalle;
 import com.calmaspace.gestionsalles.model.User;
 import com.calmaspace.gestionsalles.repository.ReservationRepository;
 import com.calmaspace.gestionsalles.repository.SalleRepository;
@@ -24,8 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -356,15 +357,32 @@ public class ReservationService {
                 + finDisponibilite.format(formatHeure) + ").";
     }
 
+    /**
+     * US6.2 : prix d'une réservation AVANT sa confirmation, avec le détail du calcul.
+     * Même calcul que pour une réservation enregistrée et pour le paiement (CA4).
+     * Aucune réservation n'est créée ni verrouillée : simple lecture.
+     */
+    @Transactional(readOnly = true)
+    public EstimationPrixResponse estimerPrix(Long salleId, LocalTime heureDebut, LocalTime heureFin) {
+        Salle salle = salleRepository.findById(salleId)
+                .filter(Salle::isActive)
+                .orElseThrow(() -> new SalleIntrouvableException("Salle introuvable ou désactivée"));
+        // CA5 : sans tarif, on refuse clairement au lieu d'annoncer un faux « 0 DT »
+        TarifSalle tarif = tarifSalleRepository.findByTypeSalle(salle.getType())
+                .orElseThrow(() -> new TarifIntrouvableException(
+                        "Aucun tarif n'est configuré pour les salles de type « " + salle.getType().getLibelle()
+                                + " » : le prix ne peut pas être calculé. Contactez l'accueil."));
+        CalculateurPrix.DetailPrix detail = CalculateurPrix.calculer(heureDebut, heureFin, tarif);
+        return EstimationPrixResponse.from(salle.getId(), salle.getType().getLibelle(), detail);
+    }
+
+    /** Prix d'une réservation enregistrée : même règle que l'estimation (CalculateurPrix). */
     private BigDecimal calculerPrix(Reservation reservation) {
-        long minutes = Duration.between(reservation.getHeureDebut(), reservation.getHeureFin()).toMinutes();
-        if (minutes <= 0) {
+        if (!reservation.getHeureFin().isAfter(reservation.getHeureDebut())) {
             return BigDecimal.ZERO;
         }
         return tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType())
-                .map(tarif -> tarif.getTarifHoraire()
-                        .multiply(BigDecimal.valueOf(minutes))
-                        .divide(BigDecimal.valueOf(60), 3, RoundingMode.HALF_UP))
+                .map(tarif -> CalculateurPrix.calculer(reservation.getHeureDebut(), reservation.getHeureFin(), tarif).prix())
                 .orElse(BigDecimal.ZERO);
     }
 

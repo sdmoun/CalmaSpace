@@ -129,11 +129,17 @@ describe("MesReservationsPage", () => {
   ];
 
   function simulerApi() {
-    apiClient.get.mockImplementation((url) =>
-      url === "/salles/actives"
-        ? Promise.resolve({ data: sallesActives })
-        : Promise.resolve({ data: { aVenir: [aVenirNonPayee, aVenirPayee], passees: [] } })
-    );
+    apiClient.get.mockImplementation((url) => {
+      if (url === "/salles/actives") return Promise.resolve({ data: sallesActives });
+      // US6.2 : le formulaire de modification affiche aussi le prix estimé
+      if (url === "/reservations/estimation-prix") {
+        return Promise.resolve({ data: {
+          salleId: 4, typeSalle: "Salle de réunion", dureeMinutes: 120,
+          tarifHoraire: 25, tarifJournalier: 150, prix: 50, plafondJournalierApplique: false,
+        } });
+      }
+      return Promise.resolve({ data: { aVenir: [aVenirNonPayee, aVenirPayee], passees: [] } });
+    });
   }
 
   function afficher() {
@@ -165,6 +171,8 @@ describe("MesReservationsPage", () => {
 
     // Formulaire pré-rempli avec la réservation actuelle
     expect(await screen.findByRole("heading", { name: "Modifier la réservation" })).toBeInTheDocument();
+    // US6.2 CA1 : le prix est aussi affiché en modification
+    expect(await screen.findByText("Prix estimé : 50 DT")).toBeInTheDocument();
     expect(screen.getByLabelText("Salle")).toHaveValue("4");
     expect(screen.getByLabelText("Date")).toHaveValue("2030-01-15");
     expect(screen.getByLabelText("Heure de début")).toHaveValue("14:00");

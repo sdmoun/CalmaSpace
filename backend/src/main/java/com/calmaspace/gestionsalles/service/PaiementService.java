@@ -7,6 +7,7 @@ import com.calmaspace.gestionsalles.exception.TarifIntrouvableException;
 import com.calmaspace.gestionsalles.model.Reservation;
 import com.calmaspace.gestionsalles.model.StatutReservation;
 import com.calmaspace.gestionsalles.model.RecuPaiement;
+import com.calmaspace.gestionsalles.model.TarifSalle;
 import com.calmaspace.gestionsalles.repository.RecuPaiementRepository;
 import com.calmaspace.gestionsalles.repository.ReservationRepository;
 import com.calmaspace.gestionsalles.repository.TarifSalleRepository;
@@ -17,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -89,10 +89,10 @@ public class PaiementService {
         if (minutes <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Durée de réservation invalide");
         }
-        BigDecimal tarifHoraire = tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType())
-                .orElseThrow(() -> new TarifIntrouvableException("Aucun tarif configuré pour cette salle"))
-                .getTarifHoraire();
-        return tarifHoraire.multiply(BigDecimal.valueOf(minutes))
-                .divide(BigDecimal.valueOf(60), 3, RoundingMode.HALF_UP);
+        TarifSalle tarif = tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType())
+                .orElseThrow(() -> new TarifIntrouvableException("Aucun tarif configuré pour cette salle"));
+        // US6.2 CA4 : même calcul que le prix affiché au client avant confirmation
+        // (tarif horaire au prorata des minutes, plafonné au tarif journalier)
+        return CalculateurPrix.calculer(reservation.getHeureDebut(), reservation.getHeureFin(), tarif).prix();
     }
 }

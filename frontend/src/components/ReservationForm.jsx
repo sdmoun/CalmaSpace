@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 
 const NATURES = [
@@ -56,6 +56,19 @@ function formatTime(timeStr) {
   return timeStr.slice(0, 5);
 }
 
+// US6.2 : 90 -> « 1 h 30 », 120 -> « 2 h », 45 -> « 45 min »
+export function formatDuree(minutes) {
+  const heures = Math.floor(minutes / 60);
+  const reste = minutes % 60;
+  if (heures === 0) return `${reste} min`;
+  return reste === 0 ? `${heures} h` : `${heures} h ${String(reste).padStart(2, "0")}`;
+}
+
+// Montant en dinars : jusqu'à 3 décimales (millimes), ex. 45 -> « 45 DT », 3.333 -> « 3,333 DT »
+export function formatMontant(montant) {
+  return `${Number(montant).toLocaleString("fr-TN", { maximumFractionDigits: 3 })} DT`;
+}
+
 /**
  * Formulaire de réservation, utilisé de 3 façons :
  * - client, page d'une salle : <ReservationForm salleId={..} typeSalle={..} />
@@ -104,6 +117,70 @@ export default function ReservationForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [recap, setRecap] = useState(null);
+
+  // ---------- US6.2 : prix estimé avant de confirmer ----------
+  // Seulement pour le client : la route d'estimation lui est réservée.
+  const afficherPrix = !isAgentMode;
+  const creneauValide = Boolean(heureDebut && heureFin && heureFin > heureDebut);
+  // « Clé » de la demande de prix : l'estimation reçue n'est affichée que si elle correspond
+  // encore à la salle et aux horaires saisis (évite d'afficher un ancien prix).
+  const cleEstimation = `${salleId}|${heureDebut}|${heureFin}`;
+  const [estimation, setEstimation] = useState(null); // { cle, data } ou { cle, erreur }
+
+  useEffect(() => {
+    if (!afficherPrix || !salleId || !creneauValide) return undefined;
+    let annule = false;
+    // On attend 300 ms sans changement avant d'appeler le serveur (pas un appel par touche tapée)
+    const minuteur = setTimeout(() => {
+      apiClient
+        .get("/reservations/estimation-prix", { params: { salleId, heureDebut, heureFin } })
+        .then(({ data }) => {
+          if (!annule) setEstimation({ cle: cleEstimation, data });
+        })
+        .catch((err) => {
+          if (!annule) {
+            setEstimation({
+              cle: cleEstimation,
+              erreur: err.response?.data?.error || "Impossible de calculer le prix pour le moment.",
+            });
+          }
+        });
+    }, 300);
+    return () => {
+      annule = true;
+      clearTimeout(minuteur);
+    };
+  }, [afficherPrix, salleId, heureDebut, heureFin, creneauValide, cleEstimation]);
+
+  // Ce qu'on affiche dans l'encadré du prix (CA5 : jamais de faux « 0 DT »)
+  let contenuPrix = null;
+  if (!salleId) {
+    contenuPrix = <p className="subtitle">Choisissez une salle pour voir le prix.</p>;
+  } else if (!creneauValide) {
+    contenuPrix = (
+      <p className="subtitle">Choisissez une heure de fin après l&apos;heure de début pour voir le prix.</p>
+    );
+  } else if (estimation?.cle !== cleEstimation) {
+    contenuPrix = <p className="subtitle">Calcul du prix...</p>;
+  } else if (estimation.erreur) {
+    contenuPrix = <p className="error">{estimation.erreur}</p>;
+  } else {
+    const { prix, dureeMinutes, tarifHoraire, tarifJournalier, plafondJournalierApplique } = estimation.data;
+    contenuPrix = (
+      <>
+        <p>
+          <strong>Prix estimé : {formatMontant(prix)}</strong>
+        </p>
+        {/* CA3 : détail du calcul */}
+        <p className="subtitle">
+          {formatDuree(dureeMinutes)} × {formatMontant(tarifHoraire)}/h
+          {plafondJournalierApplique
+            ? `, plafonné au tarif journalier de ${formatMontant(tarifJournalier)}`
+            : ` = ${formatMontant(prix)}`}
+        </p>
+      </>
+    );
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -281,6 +358,12 @@ export default function ReservationForm({
           ))}
         </select>
       </label>
+
+      {afficherPrix && (
+        <section className="not-found-box" aria-label="Prix estimé" aria-live="polite">
+          {contenuPrix}
+        </section>
+      )}
 
       <div className="form-actions">
         <button type="submit" disabled={submitting}>
