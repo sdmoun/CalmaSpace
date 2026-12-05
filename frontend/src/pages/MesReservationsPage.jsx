@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
-import ReservationForm from "../components/ReservationForm";
+import ReservationForm, { formatMontant } from "../components/ReservationForm";
 import { estModifiable } from "../utils/reservations";
+
+// US6.1 CA4 : tarif figé à la création/modification, ex. « 10 DT/h – 60 DT/jour ».
+// Null pour les réservations antérieures à cette règle (jamais recalculé).
+function formatTarifApplique(tarifHoraireApplique, tarifJournalierApplique) {
+  if (tarifHoraireApplique == null || tarifJournalierApplique == null) return "-";
+  return `${formatMontant(tarifHoraireApplique)}/h – ${formatMontant(tarifJournalierApplique)}/jour`;
+}
 
 function formatDate(dateStr) {
   if (!dateStr) return "-";
@@ -134,6 +141,7 @@ export default function MesReservationsPage() {
                       <th>Créneau</th>
                       <th>Nature</th>
                       <th>Participants</th>
+                      <th>Tarif appliqué</th>
                       <th>Statut de paiement</th>
                       {activeTab === "aVenir" && <th>Actions</th>}
                     </tr>
@@ -149,6 +157,7 @@ export default function MesReservationsPage() {
                         </td>
                         <td>{reservation.libelleNature || reservation.nature}</td>
                         <td>{reservation.nombrePersonnes}</td>
+                        <td>{formatTarifApplique(reservation.tarifHoraireApplique, reservation.tarifJournalierApplique)}</td>
                         <td>
                           <span
                             className={`status-badge ${

@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -56,6 +57,17 @@ public class Reservation {
 
     @Column(nullable = false)
     private boolean payee = false;
+
+    // US6.1 CA4 : tarifs en vigueur copiés à la création/modification de la réservation, pour
+    // qu'une modification ultérieure des tarifs (TarifSalle) ne change jamais son prix.
+    @Column(name = "tarif_horaire_applique", precision = 10, scale = 3)
+    private BigDecimal tarifHoraireApplique;
+
+    @Column(name = "tarif_journalier_applique", precision = 10, scale = 3)
+    private BigDecimal tarifJournalierApplique;
+
+    @Column(name = "prix_total", precision = 10, scale = 3)
+    private BigDecimal prixTotal;
 
     protected Reservation() {
     }
@@ -173,5 +185,29 @@ public class Reservation {
 
     public void setPayee(boolean payee) {
         this.payee = payee;
+    }
+
+    public BigDecimal getTarifHoraireApplique() {
+        return tarifHoraireApplique;
+    }
+
+    public void setTarifHoraireApplique(BigDecimal tarifHoraireApplique) {
+        this.tarifHoraireApplique = tarifHoraireApplique;
+    }
+
+    public BigDecimal getTarifJournalierApplique() {
+        return tarifJournalierApplique;
+    }
+
+    public void setTarifJournalierApplique(BigDecimal tarifJournalierApplique) {
+        this.tarifJournalierApplique = tarifJournalierApplique;
+    }
+
+    public BigDecimal getPrixTotal() {
+        return prixTotal;
+    }
+
+    public void setPrixTotal(BigDecimal prixTotal) {
+        this.prixTotal = prixTotal;
     }
 }

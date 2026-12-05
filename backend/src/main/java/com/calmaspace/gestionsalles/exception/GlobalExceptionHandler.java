@@ -100,6 +100,11 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", ex.getMessage()));
     }
 
+    @ExceptionHandler(SalleSansTarifException.class)
+    public ResponseEntity<Map<String, String>> handleSalleSansTarif(SalleSansTarifException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+    }
+
     @ExceptionHandler(NomSalleDejaUtiliseException.class)
     public ResponseEntity<Map<String, String>> handleNomSalleDejaUtilise(NomSalleDejaUtiliseException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

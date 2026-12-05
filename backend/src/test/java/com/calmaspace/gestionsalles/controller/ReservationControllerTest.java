@@ -988,4 +988,103 @@ class ReservationControllerTest {
         assertThat(montants).hasSize(1);
         assertThat(new BigDecimal(montants.get(0).toString())).isEqualByComparingTo(prixEstime);
     }
+
+    // ---------- US6.1 : tarifs par type de salle ----------
+
+    @Test
+    void creerReservationClient_salleDeTypeSansTarif_estRefuseeEtRienNestEnregistre() throws Exception {
+        // CA3 : aucun tarif configuré pour les salles de réunion -> la réservation est refusée
+        tarifSalleRepository.findByTypeSalle(TypeSalle.SALLE_DE_REUNION).ifPresent(tarifSalleRepository::delete);
+        long avant = reservationRepository.count();
+        String date = LocalDate.now().plusDays(51).toString();
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":2,"nature":"REUNION"}
+                                """.formatted(salleA.getId(), date)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("aucun tarif défini pour le type Salle de réunion")));
+
+        assertThat(reservationRepository.count()).isEqualTo(avant);
+    }
+
+    @Test
+    void creerReservationClient_puisChangementDeTarif_neChangePasLePrixDeLaReservation() throws Exception {
+        // CA4 : le prix figé à la création ne bouge plus, même si le gérant change le tarif ensuite
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "10.000", "80.000");
+        String date = LocalDate.now().plusDays(52).toString();
+
+        String creation = mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":2,"nature":"REUNION"}
+                                """.formatted(salleA.getId(), date)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(lireMontant(creation, "$.prix")).isEqualByComparingTo("10");
+
+        // Le gérant double le tarif horaire APRÈS la création
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "20.000", "160.000");
+
+        mockMvc.perform(get("/api/reservations/me")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.aVenir[?(@.date == '" + date + "')].prix").value(org.hamcrest.Matchers.contains(10.0)));
+    }
+
+    @Test
+    void creerReservationClient_puisChangementDeTarif_gardeLeTarifApplique10EnBaseEtDansMesReservations() throws Exception {
+        // CA4 (GDS-xxx) : pas seulement le prix total, mais le tarif horaire/journalier EN VIGUEUR
+        // à la création doit lui aussi rester figé sur la réservation et dans l'API.
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "10.000", "80.000");
+        String date = LocalDate.now().plusDays(53).toString();
+
+        String creation = mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":2,"nature":"REUNION"}
+                                """.formatted(salleA.getId(), date)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer reservationId = JsonPath.read(creation, "$.id");
+
+        // Le gérant double le tarif horaire APRÈS la création
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "20.000", "160.000");
+
+        // En base : la réservation garde le tarif de 10 DT/h, pas le nouveau de 20 DT/h
+        Reservation enBase = reservationRepository.findById(reservationId.longValue()).orElseThrow();
+        assertThat(enBase.getTarifHoraireApplique()).isEqualByComparingTo("10.000");
+        assertThat(enBase.getTarifJournalierApplique()).isEqualByComparingTo("80.000");
+
+        // Et dans la réponse de GET /api/reservations/me, utilisée par « Mes réservations »
+        mockMvc.perform(get("/api/reservations/me")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.aVenir[?(@.date == '" + date + "')].tarifHoraireApplique")
+                        .value(org.hamcrest.Matchers.contains(10.0)))
+                .andExpect(jsonPath("$.aVenir[?(@.date == '" + date + "')].tarifJournalierApplique")
+                        .value(org.hamcrest.Matchers.contains(80.0)));
+    }
+
+    @Test
+    void reservationSansTarifFigeEnBase_neRecalculeRienEtRenvoieNullDansMesReservations() throws Exception {
+        // Réservation « ancienne » créée directement en base (comme avant US6.1), sans tarif figé
+        fixerTarif(TypeSalle.SALLE_DE_REUNION, "15.000", "90.000");
+        LocalDate date = LocalDate.now().plusDays(54);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        mockMvc.perform(get("/api/reservations/me")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.aVenir[?(@.date == '" + date + "')].tarifHoraireApplique")
+                        .value(org.hamcrest.Matchers.contains((Object) null)))
+                .andExpect(jsonPath("$.aVenir[?(@.date == '" + date + "')].tarifJournalierApplique")
+                        .value(org.hamcrest.Matchers.contains((Object) null)));
+    }
 }

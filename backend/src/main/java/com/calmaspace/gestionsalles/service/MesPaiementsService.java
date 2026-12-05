@@ -125,13 +125,16 @@ public class MesPaiementsService {
 
     /** Réservation sans reçu : non payée (CA6), ou payée sans reçu enregistré. */
     private LignePaiementClientResponse ligneSansRecu(Reservation reservation, boolean payee) {
-        // Prix : même calcul que partout ailleurs (US6.2) ; null si aucun tarif configuré
-        BigDecimal aPayer = reservation.getHeureFin().isAfter(reservation.getHeureDebut())
-                ? tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType())
-                        .map(tarif -> CalculateurPrix.calculer(
-                                reservation.getHeureDebut(), reservation.getHeureFin(), tarif).prix())
-                        .orElse(null)
-                : null;
+        // US6.1 CA4 : prix figé sur la réservation (prixTotal), jamais recalculé avec le tarif
+        // courant. Repli sur l'ancien calcul pour les réservations antérieures à cette règle.
+        BigDecimal aPayer = reservation.getPrixTotal() != null
+                ? reservation.getPrixTotal()
+                : reservation.getHeureFin().isAfter(reservation.getHeureDebut())
+                        ? tarifSalleRepository.findByTypeSalle(reservation.getSalle().getType())
+                                .map(tarif -> CalculateurPrix.calculer(
+                                        reservation.getHeureDebut(), reservation.getHeureFin(), tarif).prix())
+                                .orElse(null)
+                        : null;
         return new LignePaiementClientResponse(
                 reservation.getId(),
                 reservation.getSalle().getNom(),

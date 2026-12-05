@@ -20,6 +20,10 @@ public record ClientReservationItemResponse(
         String libelleNature,
         int nombrePersonnes,
         boolean payee,
-        BigDecimal prix
+        BigDecimal prix,
+        /** US6.1 CA4 : tarifs figés à la création/modification ; null pour les réservations
+         *  antérieures à cette règle (aucun recalcul rétroactif). */
+        BigDecimal tarifHoraireApplique,
+        BigDecimal tarifJournalierApplique
 ) {
 }
