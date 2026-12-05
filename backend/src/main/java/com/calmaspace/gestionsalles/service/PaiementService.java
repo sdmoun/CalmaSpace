@@ -36,12 +36,16 @@ public class PaiementService {
     @Transactional(readOnly = true)
     public List<PaiementAEffectuerResponse> reservationsImpayees() {
         return reservationRepository.findByPayeeFalseAndStatutOrderByDateAscHeureDebutAsc(StatutReservation.CONFIRMEE)
-                .stream().map(reservation -> new PaiementAEffectuerResponse(
+                .stream().map(this::toPaiementAEffectuer).toList();
+    }
+
+    private PaiementAEffectuerResponse toPaiementAEffectuer(Reservation reservation) {
+        return new PaiementAEffectuerResponse(
                         reservation.getId(),
                         reservation.getClient().getPrenom() + " " + reservation.getClient().getNom(),
                         reservation.getClient().getEmail(), reservation.getSalle().getNom(), reservation.getDate(),
                         reservation.getHeureDebut(), reservation.getHeureFin(), calculerMontant(reservation)
-                )).toList();
+                );
     }
 
     @Transactional

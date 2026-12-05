@@ -16,8 +16,16 @@ function afficherDateEmission(dateEmission) {
   return new Intl.DateTimeFormat("fr-TN", { dateStyle: "long", timeStyle: "short" }).format(new Date(dateEmission));
 }
 
+function dateLocaleAujourdhui() {
+  const maintenant = new Date();
+  const mois = String(maintenant.getMonth() + 1).padStart(2, "0");
+  const jour = String(maintenant.getDate()).padStart(2, "0");
+  return `${maintenant.getFullYear()}-${mois}-${jour}`;
+}
+
 export default function PaiementsPage() {
   const [reservations, setReservations] = useState([]);
+  const [dateSelectionnee, setDateSelectionnee] = useState(dateLocaleAujourdhui);
   const [recus, setRecus] = useState([]);
   const [reservationId, setReservationId] = useState("");
   const [montant, setMontant] = useState("");
@@ -36,6 +44,8 @@ export default function PaiementsPage() {
     setReservations(reservationsResponse.data);
     setRecus(recusResponse.data);
   }, []);
+
+  const reservationsPourDate = reservations.filter((reservation) => reservation.date === dateSelectionnee);
 
   useEffect(() => {
     chargerDonnees()
@@ -89,7 +99,40 @@ export default function PaiementsPage() {
         {error && <p className="error" role="alert">{error}</p>}
         {loading && <p>Chargement des paiements...</p>}
 
-        {!loading && <section className="payment-form-section">
+        {!loading && !error && <section className="payment-form-section">
+          <h2>Réservations à régler</h2>
+          <label>
+            Date des réservations
+            <input
+              type="date"
+              value={dateSelectionnee}
+              onChange={(event) => setDateSelectionnee(event.target.value)}
+            />
+          </label>
+          {reservationsPourDate.length === 0 ? (
+            <p className="empty-state" role="status">
+              {dateSelectionnee === dateLocaleAujourdhui()
+                ? "Toutes les réservations du jour sont payées."
+                : "Aucune réservation impayée pour cette date."}
+            </p>
+          ) : (
+            <div className="table-wrapper">
+              <table className="salles-table">
+                <thead><tr><th>Client</th><th>Salle</th><th>Créneau</th><th>Montant dû</th></tr></thead>
+                <tbody>{reservationsPourDate.map((reservation) => (
+                  <tr key={reservation.reservationId}>
+                    <th scope="row">{reservation.clientNom}</th>
+                    <td>{reservation.salleNom}</td>
+                    <td>{reservation.heureDebut.slice(0, 5)}–{reservation.heureFin.slice(0, 5)}</td>
+                    <td>{afficherMontant(reservation.montant)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </section>}
+
+        {!loading && !error && <section className="payment-form-section">
           <h2>Enregistrer un paiement</h2>
           {reservations.length === 0 ? <p className="empty-state">Aucune réservation confirmée en attente de paiement.</p> : (
             <form className="profile-form" onSubmit={enregistrerPaiement}>
@@ -125,7 +168,7 @@ export default function PaiementsPage() {
           )}
         </section>}
 
-        {!loading && <section className="receipts-list-section">
+        {!loading && !error && <section className="receipts-list-section">
           <h2>Reçus émis</h2>
           {recus.length === 0 ? <p className="empty-state">Aucun reçu émis.</p> : (
             <div className="table-wrapper"><table className="salles-table">

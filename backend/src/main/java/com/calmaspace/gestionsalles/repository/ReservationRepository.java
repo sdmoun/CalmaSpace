@@ -43,8 +43,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     List<Reservation> findByClientIdWithSalle(@Param("clientId") Long clientId);
 
     /**
-     * Planning d'une journée (US5.4 CA4) : réservations non annulées de la date donnée,
-     * avec salle et client chargés en une seule requête, triées par salle puis par heure.
+     * Planning d'une journée (US5.4, US7.2) : réservations non annulées, avec filtres facultatifs
+     * par salle et paiement. Salle et client sont chargés en une requête.
      */
     @Query("""
             SELECT r FROM Reservation r
@@ -52,9 +52,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             JOIN FETCH r.client
             WHERE r.date = :date
               AND r.statut <> com.calmaspace.gestionsalles.model.StatutReservation.ANNULEE
+              AND (:salleId IS NULL OR s.id = :salleId)
+              AND (:payee IS NULL OR r.payee = :payee)
             ORDER BY s.nom, r.heureDebut
             """)
-    List<Reservation> findPlanningDuJour(@Param("date") LocalDate date);
+    List<Reservation> findPlanningDuJour(
+            @Param("date") LocalDate date,
+            @Param("salleId") Long salleId,
+            @Param("payee") Boolean payee);
 
     /**
      * Retourne les réservations actives (non annulées) de la même salle et du même jour qui

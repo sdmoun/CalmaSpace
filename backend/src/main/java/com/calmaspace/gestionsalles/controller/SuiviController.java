@@ -38,10 +38,12 @@ public class SuiviController {
     @GetMapping("/reservations")
     @PreAuthorize("hasAnyRole('AGENT_SUIVI', 'GERANT')")
     public ResponseEntity<List<PlanningReservationResponse>> suiviReservations(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) Long salleId,
+            @RequestParam(required = false) Boolean payee
     ) {
         LocalDate jour = date != null ? date : LocalDate.now();
-        return ResponseEntity.ok(reservationService.getPlanning(jour));
+        return ResponseEntity.ok(reservationService.getPlanning(jour, salleId, payee));
     }
 
     @PostMapping("/reservations")
