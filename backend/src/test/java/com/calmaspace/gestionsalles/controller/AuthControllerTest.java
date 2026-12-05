@@ -11,6 +11,7 @@ import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
 import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.AgentService;
 import com.calmaspace.gestionsalles.service.ClientService;
+import com.calmaspace.gestionsalles.service.PasswordResetService;
 import com.calmaspace.gestionsalles.service.PaiementService;
 import com.calmaspace.gestionsalles.service.ReservationService;
 import com.calmaspace.gestionsalles.service.TarifService;
@@ -79,6 +80,9 @@ class AuthControllerTest {
     private ClientService clientService;
 
     @MockitoBean
+    private PasswordResetService passwordResetService;
+
+    @MockitoBean
     private TarifService tarifService;
 
     @MockitoBean
@@ -121,6 +125,26 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields").exists());
+    }
+
+    @Test
+    void forgotPassword_retourneUnMessageGenerique() throws Exception {
+        when(passwordResetService.demanderReinitialisation(org.mockito.ArgumentMatchers.any()))
+                .thenReturn("Si un compte correspond à cette adresse, un lien de réinitialisation lui a été envoyé.");
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"inconnu@example.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Si un compte correspond à cette adresse, un lien de réinitialisation lui a été envoyé."));
+    }
+
+    @Test
+    void resetPassword_refuseUneRequeteSansJeton() throws Exception {
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"\",\"newPassword\":\"nouveauMotDePasse123\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

@@ -20,12 +20,16 @@ import ClientsPage from "./pages/ClientsPage";
 import MesReservationsPage from "./pages/MesReservationsPage";
 import MesPaiementsPage from "./pages/MesPaiementsPage";
 import OccupationSallePage from "./pages/OccupationSallePage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 
 export default function App() {
   return (
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/mot-de-passe-oublie" element={<ForgotPasswordPage />} />
+        <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />
         <Route path="/inscription" element={<RegisterPage />} />
         <Route path="/acces-refuse" element={<AccessDeniedPage />} />
 

@@ -85,6 +85,7 @@ export default function LoginPage() {
             required
           />
         </label>
+        <p className="auth-switch"><Link to="/mot-de-passe-oublie">Mot de passe oublié ?</Link></p>
         <button type="submit" disabled={loading}>
           {loading ? "Connexion..." : "Se connecter"}
         </button>

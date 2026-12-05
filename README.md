@@ -16,6 +16,15 @@ $env:DB_PASSWORD="votre_mot_de_passe"
 
 Le backend démarre sur `http://localhost:8081`.
 
+### Réinitialisation du mot de passe (US2.4)
+En développement, l'application envoie les emails à **MailHog**. MailHog intercepte les messages et ne les transfère pas vers Gmail. Démarre MailHog avec SMTP sur `localhost:1025` et son interface web sur `localhost:8025`. Si tu l'utilises via Docker :
+
+```powershell
+docker run -d --name mailhog -p 1025:1025 -p 8025:8025 mailhog/mailhog
+```
+
+Puis lance le backend normalement. Ouvre `http://localhost:8025` pour consulter le message et cliquer sur le lien. Le destinataire affiché est l'email du compte CalmaSpace, mais la boîte de réception de test est MailHog. Le lien expire après 30 minutes et ne peut être utilisé qu'une fois.
+
 ### Frontend (`CalmaSpace/frontend`)
 ```powershell
 cd CalmaSpace\frontend
