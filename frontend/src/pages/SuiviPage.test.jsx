@@ -80,6 +80,37 @@ describe("SuiviPage — planning du jour (US5.4 CA4)", () => {
     );
   });
 
+  // ---------- US7.1 CA3 : actualisation automatique et manuelle ----------
+
+  it("relance l'appel après 30 secondes (actualisation automatique)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    apiClient.get.mockResolvedValue({ data: [] });
+
+    afficherPage();
+    await vi.waitFor(() =>
+      expect(apiClient.get.mock.calls.filter(([url]) => url === "/suivi/reservations")).toHaveLength(1)
+    );
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(apiClient.get.mock.calls.filter(([url]) => url === "/suivi/reservations")).toHaveLength(2);
+    vi.useRealTimers();
+  });
+
+  it("le bouton Actualiser relance l'appel et affiche l'heure de mise à jour", async () => {
+    const user = userEvent.setup();
+    apiClient.get.mockResolvedValue({ data: [] });
+
+    afficherPage();
+    await screen.findByText("Aucune réservation pour cette date.");
+    expect(apiClient.get.mock.calls.filter(([url]) => url === "/suivi/reservations")).toHaveLength(1);
+    expect(await screen.findByText(/Mis à jour à \d{2}:\d{2}/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Actualiser" }));
+
+    expect(apiClient.get.mock.calls.filter(([url]) => url === "/suivi/reservations")).toHaveLength(2);
+  });
+
   it("affiche un message si le planning ne peut pas être chargé", async () => {
     apiClient.get.mockRejectedValue({ response: { data: { error: "Accès refusé" } } });
 

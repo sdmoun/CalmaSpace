@@ -2,6 +2,7 @@ package com.calmaspace.gestionsalles.controller;
 
 import com.calmaspace.gestionsalles.config.SecurityConfig;
 import com.calmaspace.gestionsalles.dto.CreateAgentRequest;
+import com.calmaspace.gestionsalles.dto.RecuPaiementResponse;
 import com.calmaspace.gestionsalles.exception.EmailAlreadyUsedException;
 import com.calmaspace.gestionsalles.model.Role;
 import com.calmaspace.gestionsalles.model.User;
@@ -11,6 +12,7 @@ import com.calmaspace.gestionsalles.security.RestAccessDeniedHandler;
 import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
 import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.AgentService;
+import com.calmaspace.gestionsalles.service.PaiementService;
 import com.calmaspace.gestionsalles.service.ReservationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +52,9 @@ class AgentControllerTest {
 
     @MockitoBean
     private ReservationService reservationService;
+
+    @MockitoBean
+    private PaiementService paiementService;
 
     @MockitoBean
     private JwtService jwtService;
@@ -153,6 +158,11 @@ class AgentControllerTest {
                 .andExpect(status().isForbidden());
     }
 
+    // Corps valide pour EnregistrerPaiementRequest : un corps vide ("{}") échoue la validation
+    // @Valid AVANT que @PreAuthorize ne soit évalué, et renvoie 400 au lieu du 403/201 attendu ici.
+    private static final String PAIEMENT_BODY_VALIDE =
+            "{\"reservationId\":1,\"montant\":10,\"modePaiement\":\"ESPECES\"}";
+
     @Test
     @WithMockUser(roles = "AGENT_SUIVI")
     void agentSuivi_accedeAuSuiviMaisPasAuxPaiementsNiAuxAgents() throws Exception {
@@ -161,7 +171,7 @@ class AgentControllerTest {
 
         mockMvc.perform(post("/api/paiements")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .content(PAIEMENT_BODY_VALIDE))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/agents"))
@@ -171,9 +181,13 @@ class AgentControllerTest {
     @Test
     @WithMockUser(roles = "AGENT_PAIEMENT")
     void agentPaiement_accedeAuxPaiementsMaisPasAuSuiviNiAuxAgents() throws Exception {
+        when(paiementService.enregistrerPaiement(any())).thenReturn(new RecuPaiementResponse(
+                1L, "REC-TEST", null, "Martin Lea", "lea.martin@calmaspace.com", "Salle Test",
+                null, null, null, new java.math.BigDecimal("10"), "Espèces"));
+
         mockMvc.perform(post("/api/paiements")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .content(PAIEMENT_BODY_VALIDE))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/suivi/reservations"))

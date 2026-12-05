@@ -17,6 +17,17 @@ function formatTime(timeStr) {
   return timeStr.slice(0, 5);
 }
 
+// US7.1 CA3 : heure de la dernière actualisation du planning, ex. 14h05 -> « 14:05 »
+function formatHeureMinute(date) {
+  if (!date) return null;
+  const heures = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${heures}:${minutes}`;
+}
+
+// US7.1 CA3 : rafraîchissement automatique toutes les 30 s
+const INTERVALLE_ACTUALISATION_MS = 30_000;
+
 /**
  * Suivi des réservations : saisie par l'agent + planning d'une journée (US5.4 CA4 :
  * le nombre de participants de chaque réservation est visible dans le planning).
@@ -31,6 +42,8 @@ export default function SuiviPage() {
   const [enModification, setEnModification] = useState(null);
   const [salles, setSalles] = useState(null);
   const [erreurSalles, setErreurSalles] = useState("");
+  // US7.1 CA3 : horodatage de la dernière actualisation réussie, affiché à l'agent
+  const [derniereMiseAJour, setDerniereMiseAJour] = useState(null);
 
   // Les setState sont faits dans les callbacks de la promesse (pas directement dans l'effet)
   const chargerPlanning = useCallback(() => {
@@ -39,6 +52,7 @@ export default function SuiviPage() {
       .then(({ data }) => {
         setReservations(Array.isArray(data) ? data : []);
         setError("");
+        setDerniereMiseAJour(new Date());
       })
       .catch((err) => {
         setReservations([]);
@@ -49,6 +63,9 @@ export default function SuiviPage() {
 
   useEffect(() => {
     chargerPlanning();
+    // CA3 : les réservations créées ou annulées apparaissent sans rechargement manuel
+    const intervalId = setInterval(chargerPlanning, INTERVALLE_ACTUALISATION_MS);
+    return () => clearInterval(intervalId);
   }, [chargerPlanning]);
 
   // Liste des salles actives (nom + type) : pour choisir la salle par son nom, pas par son identifiant,
@@ -104,6 +121,14 @@ export default function SuiviPage() {
               }}
             />
           </label>
+          <button type="button" className="btn-secondary" onClick={chargerPlanning}>
+            Actualiser
+          </button>
+          {derniereMiseAJour && (
+            <span className="subtitle" role="status">
+              {" "}Mis à jour à {formatHeureMinute(derniereMiseAJour)}
+            </span>
+          )}
 
           {error && <p className="error" role="alert">{error}</p>}
 
