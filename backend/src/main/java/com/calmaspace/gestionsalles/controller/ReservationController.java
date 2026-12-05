@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -71,6 +72,20 @@ public class ReservationController {
     ) {
         return ResponseEntity.ok(
                 reservationService.modifierReservationClient(id, authentication.getName(), request)
+        );
+    }
+
+    /**
+     * Annule une réservation du client authentifié (si elle n'est pas déjà payée, commencée ou passée).
+     */
+    @PatchMapping("/{id}/annulation")
+    @PreAuthorize("hasRole('CLIENT')")
+    public ResponseEntity<ClientReservationItemResponse> annulerReservation(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(
+                reservationService.annulerReservationClient(id, authentication.getName())
         );
     }
 }

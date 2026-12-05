@@ -28,10 +28,13 @@ export default function MesReservationsPage() {
   const [activeTab, setActiveTab] = useState("aVenir");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
   // US5.9 : réservation en cours de modification (null = aucun formulaire ouvert)
   const [enModification, setEnModification] = useState(null);
   const [salles, setSalles] = useState(null);
   const [erreurSalles, setErreurSalles] = useState("");
+  // Identifiant de la réservation en cours d'annulation (null = aucune)
+  const [annulationBusyId, setAnnulationBusyId] = useState(null);
 
   // Les setState sont faits dans les callbacks de la promesse (pas directement dans l'effet)
   const chargerReservations = useCallback(() => {
@@ -62,6 +65,23 @@ export default function MesReservationsPage() {
       .catch(() => setErreurSalles("Impossible de charger la liste des salles."));
   };
 
+  // Le client peut annuler une réservation tant qu'elle n'est pas payée, commencée ou passée
+  // (même règle que « Modifier », voir estModifiable).
+  const annulerReservation = async (reservation) => {
+    setAnnulationBusyId(reservation.id);
+    setError("");
+    setMessage("");
+    try {
+      await apiClient.patch(`/reservations/${reservation.id}/annulation`);
+      setMessage("Votre réservation a bien été annulée.");
+      chargerReservations();
+    } catch (err) {
+      setError(err.response?.data?.error || "Impossible d'annuler cette réservation.");
+    } finally {
+      setAnnulationBusyId(null);
+    }
+  };
+
   const totalCount = reservations.aVenir.length + reservations.passees.length;
   const displayedList = activeTab === "aVenir" ? reservations.aVenir : reservations.passees;
 
@@ -77,6 +97,7 @@ export default function MesReservationsPage() {
         </div>
 
         {error && <p className="error" role="alert">{error}</p>}
+        {message && <p className="success" role="status">{message}</p>}
 
         {enModification && (
           <section style={{ marginBottom: "1.5rem" }}>
@@ -143,11 +164,14 @@ export default function MesReservationsPage() {
                       <th>Participants</th>
                       <th>Tarif appliqué</th>
                       <th>Statut de paiement</th>
+                      <th>Statut</th>
                       {activeTab === "aVenir" && <th>Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {displayedList.map((reservation) => (
+                    {displayedList.map((reservation) => {
+                      const estAnnulee = reservation.statut === "ANNULEE";
+                      return (
                       <tr key={reservation.id}>
                         <th scope="row">{reservation.salleNom}</th>
                         <td>{reservation.typeSalle || "-"}</td>
@@ -167,26 +191,47 @@ export default function MesReservationsPage() {
                             {reservation.payee ? "Payée" : "Non payée"}
                           </span>
                         </td>
+                        <td>
+                          {estAnnulee ? (
+                            <span className="status-badge status-unpaid">
+                              {reservation.libelleStatut || "Annulée"}
+                            </span>
+                          ) : "-"}
+                        </td>
                         {activeTab === "aVenir" && (
                           <td>
                             {estModifiable(reservation) ? (
-                              <button
-                                type="button"
-                                className="btn-secondary"
-                                aria-label={`Modifier la réservation ${reservation.salleNom} du ${formatDate(reservation.date)}`}
-                                onClick={() => ouvrirModification(reservation)}
-                              >
-                                Modifier
-                              </button>
+                              <div className="client-actions">
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  aria-label={`Modifier la réservation ${reservation.salleNom} du ${formatDate(reservation.date)}`}
+                                  onClick={() => ouvrirModification(reservation)}
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-danger"
+                                  aria-label={`Annuler la réservation ${reservation.salleNom} du ${formatDate(reservation.date)}`}
+                                  disabled={annulationBusyId === reservation.id}
+                                  onClick={() => annulerReservation(reservation)}
+                                >
+                                  {annulationBusyId === reservation.id ? "Annulation..." : "Annuler"}
+                                </button>
+                              </div>
                             ) : (
                               <span className="subtitle">
-                                {reservation.payee ? "Payée : non modifiable" : "En cours"}
+                                {estAnnulee
+                                  ? "Annulée"
+                                  : reservation.payee ? "Payée : non modifiable" : "En cours"}
                               </span>
                             )}
                           </td>
                         )}
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
