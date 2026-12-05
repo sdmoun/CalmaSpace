@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -117,6 +118,54 @@ class ReservationServiceTest {
 
         assertThat(response.aVenir()).isEmpty();
         assertThat(response.passees()).isEmpty();
+    }
+
+    // ---------- Le client ne peut pas réserver un créneau déjà commencé ou passé ----------
+
+    @Test
+    void validerReservationDansLeFutur_dateDejaPassee_estRefusee() {
+        LocalDateTime maintenant = LocalDateTime.of(2026, 12, 2, 14, 0);
+
+        assertThatThrownBy(() -> reservationService.validerReservationDansLeFutur(
+                LocalDate.of(2026, 12, 1), LocalTime.of(9, 0), maintenant))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("déjà commencé ou passé");
+    }
+
+    @Test
+    void validerReservationDansLeFutur_memeJourHeureDejaCommencee_estRefusee() {
+        LocalDateTime maintenant = LocalDateTime.of(2026, 12, 2, 14, 0);
+
+        assertThatThrownBy(() -> reservationService.validerReservationDansLeFutur(
+                LocalDate.of(2026, 12, 2), LocalTime.of(13, 59), maintenant))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void validerReservationDansLeFutur_exactementMaintenant_estRefusee() {
+        LocalDateTime maintenant = LocalDateTime.of(2026, 12, 2, 14, 0);
+
+        // Pas d'égalité acceptée : le créneau doit commencer APRÈS l'instant présent
+        assertThatThrownBy(() -> reservationService.validerReservationDansLeFutur(
+                LocalDate.of(2026, 12, 2), LocalTime.of(14, 0), maintenant))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void validerReservationDansLeFutur_memeJourHeureFuture_estAcceptee() {
+        LocalDateTime maintenant = LocalDateTime.of(2026, 12, 2, 14, 0);
+
+        reservationService.validerReservationDansLeFutur(
+                LocalDate.of(2026, 12, 2), LocalTime.of(14, 1), maintenant);
+        // Aucune exception levée : le créneau est accepté
+    }
+
+    @Test
+    void validerReservationDansLeFutur_dateFuture_estAcceptee() {
+        LocalDateTime maintenant = LocalDateTime.of(2026, 12, 2, 14, 0);
+
+        reservationService.validerReservationDansLeFutur(
+                LocalDate.of(2026, 12, 3), LocalTime.of(0, 0), maintenant);
     }
 
     private Reservation creerReservation(

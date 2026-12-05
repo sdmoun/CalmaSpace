@@ -97,6 +97,9 @@ public class ReservationService {
     @Transactional
     public ClientReservationItemResponse creerReservationClient(String clientEmail, ReservationRequest request) {
         User client = trouverUtilisateurParEmail(clientEmail);
+        // Un client ne peut pas réserver un créneau déjà commencé ou passé (l'agent, lui, le peut :
+        // il peut avoir besoin de régulariser une réservation faite sur place).
+        validerReservationDansLeFutur(request.date(), request.heureDebut(), LocalDateTime.now());
         return creerReservation(
                 client,
                 request.salleId(),
@@ -124,6 +127,9 @@ public class ReservationService {
         }
         // US5.9 CA5 : seules les réservations à venir et non payées sont modifiables par le client
         verifierEncoreModifiable(reservation, LocalDateTime.now());
+        // Le nouveau créneau demandé doit, lui aussi, être dans le futur (on ne déplace pas une
+        // réservation vers une date ou une heure déjà passée).
+        validerReservationDansLeFutur(request.date(), request.heureDebut(), LocalDateTime.now());
         return modifierReservation(
                 reservation,
                 client,
@@ -137,20 +143,60 @@ public class ReservationService {
     }
 
     /**
-     * US5.9 CA5 (client) et US5.10 (agent de suivi / gérant) : on ne peut plus modifier une réservation
-     * déjà payée (le prix changerait après le paiement) ni une réservation déjà commencée ou passée.
-     * {@code maintenant} est passé en paramètre (et non lu ici) pour pouvoir tester la règle
-     * avec une heure fixe.
+     * Annule une réservation appartenant au client authentifié, à condition qu'elle ne soit pas
+     * déjà payée, déjà commencée/passée, ou déjà annulée (même règle que pour la modification).
+     */
+    @Transactional
+    public ClientReservationItemResponse annulerReservationClient(Long reservationId, String clientEmail) {
+        User client = trouverUtilisateurParEmail(clientEmail);
+        Reservation reservation = trouverReservation(reservationId);
+        if (!reservation.getClient().getId().equals(client.getId())) {
+            throw new AccessDeniedException("Vous ne pouvez pas annuler la réservation d'un autre client.");
+        }
+        if (reservation.getStatut() == StatutReservation.ANNULEE) {
+            throw new IllegalArgumentException("Cette réservation est déjà annulée.");
+        }
+        verifierEncoreModifiable(reservation, LocalDateTime.now(), "annulée");
+        reservation.setStatut(StatutReservation.ANNULEE);
+        return toItemResponse(reservationRepository.save(reservation));
+    }
+
+    /**
+     * US5.9 CA5 (client) et US5.10 (agent de suivi / gérant) : on ne peut plus modifier une
+     * réservation déjà payée (le prix changerait après le paiement) ni une réservation déjà
+     * commencée ou passée. {@code maintenant} est passé en paramètre (et non lu ici) pour pouvoir
+     * tester la règle avec une heure fixe.
      */
     void verifierEncoreModifiable(Reservation reservation, LocalDateTime maintenant) {
+        verifierEncoreModifiable(reservation, maintenant, "modifiée");
+    }
+
+    /**
+     * Même règle, réutilisée pour l'annulation ({@code action} accorde le message au féminin
+     * singulier : « modifiée » ou « annulée »).
+     */
+    private void verifierEncoreModifiable(Reservation reservation, LocalDateTime maintenant, String action) {
         if (reservation.isPayee()) {
             throw new IllegalArgumentException(
-                    "Cette réservation est déjà payée : elle ne peut plus être modifiée.");
+                    "Cette réservation est déjà payée : elle ne peut plus être " + action + ".");
         }
         LocalDateTime debut = LocalDateTime.of(reservation.getDate(), reservation.getHeureDebut());
         if (!debut.isAfter(maintenant)) {
             throw new IllegalArgumentException(
-                    "Cette réservation a déjà commencé ou est passée : elle ne peut plus être modifiée.");
+                    "Cette réservation a déjà commencé ou est passée : elle ne peut plus être " + action + ".");
+        }
+    }
+
+    /**
+     * Un client ne peut pas réserver (ni déplacer une réservation vers) un créneau déjà commencé
+     * ou déjà passé. {@code maintenant} est passé en paramètre pour pouvoir tester la règle avec
+     * une heure fixe.
+     */
+    void validerReservationDansLeFutur(LocalDate date, LocalTime heureDebut, LocalDateTime maintenant) {
+        LocalDateTime debut = LocalDateTime.of(date, heureDebut);
+        if (!debut.isAfter(maintenant)) {
+            throw new IllegalArgumentException(
+                    "Impossible de réserver un créneau déjà commencé ou passé.");
         }
     }
 
@@ -442,7 +488,9 @@ public class ReservationService {
                 reservation.isPayee(),
                 calculerPrix(reservation),
                 reservation.getTarifHoraireApplique(),
-                reservation.getTarifJournalierApplique()
+                reservation.getTarifJournalierApplique(),
+                reservation.getStatut().name(),
+                reservation.getStatut().getLibelle()
         );
     }
 }

@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 
+// Date du jour au format AAAA-MM-JJ (fuseau local, pas UTC), pour empêcher le client de choisir
+// une date passée dans le sélecteur (le serveur refuse de toute façon une date ou une heure
+// déjà passée : ceci n'est qu'un confort d'affichage).
+function aujourdHui() {
+  const d = new Date();
+  const mois = String(d.getMonth() + 1).padStart(2, "0");
+  const jour = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mois}-${jour}`;
+}
+
 const NATURES = [
   { value: "REVISION_PERSONNELLE", label: "Révision personnelle" },
   { value: "TACHE_PERSONNELLE", label: "Tâche personnelle" },
@@ -325,6 +335,7 @@ export default function ReservationForm({
           <input
             type="date"
             required
+            min={!isAgentMode ? aujourdHui() : undefined}
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />

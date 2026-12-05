@@ -24,6 +24,9 @@ public record ClientReservationItemResponse(
         /** US6.1 CA4 : tarifs figés à la création/modification ; null pour les réservations
          *  antérieures à cette règle (aucun recalcul rétroactif). */
         BigDecimal tarifHoraireApplique,
-        BigDecimal tarifJournalierApplique
+        BigDecimal tarifJournalierApplique,
+        /** Ex. ANNULEE / Annulée : affiché dans « Mes réservations » après une annulation. */
+        String statut,
+        String libelleStatut
 ) {
 }
