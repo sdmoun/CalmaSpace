@@ -38,6 +38,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -1086,5 +1087,145 @@ class ReservationControllerTest {
                         .value(org.hamcrest.Matchers.contains((Object) null)))
                 .andExpect(jsonPath("$.aVenir[?(@.date == '" + date + "')].tarifJournalierApplique")
                         .value(org.hamcrest.Matchers.contains((Object) null)));
+    }
+
+    // ---------- Le client ne peut pas réserver une date/heure déjà commencée ou passée ----------
+
+    @Test
+    void creerReservationClient_dateDansLePasse_estRefusee() throws Exception {
+        long avant = reservationRepository.count();
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), LocalDate.now().minusDays(1));
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("déjà commencé ou passé")));
+
+        assertThat(reservationRepository.count()).isEqualTo(avant);
+    }
+
+    @Test
+    void modifierReservationClient_versUneDateDansLePasse_estRefuseeEtInchangee() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(55);
+        Reservation existante = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":2,"nature":"REUNION"}
+                """.formatted(salleA.getId(), LocalDate.now().minusDays(1));
+
+        mockMvc.perform(put("/api/reservations/" + existante.getId())
+                        .header("Authorization", "Bearer " + tokenPour(clientA))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("déjà commencé ou passé")));
+
+        verifierInchangee(existante);
+    }
+
+    // ---------- Le client peut annuler une réservation non payée, non commencée/passée ----------
+
+    @Test
+    void annulerReservationClient_reservationFutureNonPayee_estAnnuleeEtLibereLeCreneau() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(56);
+        Reservation existante = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        mockMvc.perform(patch("/api/reservations/" + existante.getId() + "/annulation")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statut").value("ANNULEE"))
+                .andExpect(jsonPath("$.libelleStatut").value("Annulée"));
+
+        assertThat(reservationRepository.findById(existante.getId()).orElseThrow().getStatut())
+                .isEqualTo(StatutReservation.ANNULEE);
+
+        // Le créneau libéré est de nouveau réservable par un autre client
+        String body = """
+                {"salleId":%d,"date":"%s","heureDebut":"09:00","heureFin":"10:00","nombrePersonnes":1,"nature":"REUNION"}
+                """.formatted(salleA.getId(), date);
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(clientB))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void annulerReservationClient_dejaPayee_estRefusee() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(57);
+        Reservation payee = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, true));
+
+        mockMvc.perform(patch("/api/reservations/" + payee.getId() + "/annulation")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("déjà payée")));
+
+        assertThat(reservationRepository.findById(payee.getId()).orElseThrow().getStatut())
+                .isEqualTo(StatutReservation.CONFIRMEE);
+    }
+
+    @Test
+    void annulerReservationClient_dejaCommenceeOuPassee_estRefusee() throws Exception {
+        Reservation passee = reservationRepository.save(new Reservation(
+                salleA, clientA, LocalDate.now().minusDays(1), LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        mockMvc.perform(patch("/api/reservations/" + passee.getId() + "/annulation")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("passée")));
+
+        assertThat(reservationRepository.findById(passee.getId()).orElseThrow().getStatut())
+                .isEqualTo(StatutReservation.CONFIRMEE);
+    }
+
+    @Test
+    void annulerReservationClient_dejaAnnulee_estRefusee() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(58);
+        Reservation annulee = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.ANNULEE, NatureReservation.REUNION, false));
+
+        mockMvc.perform(patch("/api/reservations/" + annulee.getId() + "/annulation")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("déjà annulée")));
+    }
+
+    @Test
+    void annulerReservationClient_reservationDUnAutreClient_estInterdite() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(59);
+        Reservation deB = reservationRepository.save(new Reservation(
+                salleA, clientB, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        mockMvc.perform(patch("/api/reservations/" + deB.getId() + "/annulation")
+                        .header("Authorization", "Bearer " + tokenPour(clientA)))
+                .andExpect(status().isForbidden());
+
+        assertThat(reservationRepository.findById(deB.getId()).orElseThrow().getStatut())
+                .isEqualTo(StatutReservation.CONFIRMEE);
+    }
+
+    @Test
+    void annulerReservation_reserveeAuxClients() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(60);
+        Reservation existante = reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, false));
+
+        mockMvc.perform(patch("/api/reservations/" + existante.getId() + "/annulation")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi)))
+                .andExpect(status().isForbidden());
     }
 }

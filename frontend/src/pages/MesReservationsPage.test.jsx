@@ -9,7 +9,7 @@ import { estModifiable } from "../utils/reservations";
 
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal();
-  return { ...actual, default: { get: vi.fn(), put: vi.fn() } };
+  return { ...actual, default: { get: vi.fn(), put: vi.fn(), patch: vi.fn() } };
 });
 
 describe("MesReservationsPage", () => {
@@ -145,7 +145,8 @@ describe("MesReservationsPage", () => {
     );
 
     const ligne = (await screen.findByText("Salle Horizon")).closest("tr");
-    expect(within(ligne).getByRole("cell", { name: "-" })).toBeInTheDocument();
+    // Colonne « Tarif appliqué » : 6e cellule (Type, Date, Créneau, Nature, Participants, Tarif...)
+    expect(within(ligne).getAllByRole("cell")[5]).toHaveTextContent("-");
   });
 
   it("affiche un message clair quand le client n'a aucune réservation", async () => {
@@ -280,6 +281,54 @@ describe("MesReservationsPage", () => {
     expect(estModifiable({ ...aVenirNonPayee, date: "2030-01-16", payee: true }, maintenant)).toBe(false);
     // Commencée à 14:00, il est 14:30
     expect(estModifiable(aVenirNonPayee, maintenant)).toBe(false);
+  });
+
+  // ---------- Annulation d'une réservation par le client ----------
+
+  it("propose « Annuler » à côté de « Modifier », envoie un PATCH et affiche le succès", async () => {
+    const user = userEvent.setup();
+    simulerApi();
+    apiClient.patch.mockResolvedValue({ data: { ...aVenirNonPayee, statut: "ANNULEE", libelleStatut: "Annulée" } });
+    afficher();
+
+    await user.click(await screen.findByRole("button", { name: /Annuler la réservation Salle Horizon/ }));
+
+    expect(apiClient.patch).toHaveBeenCalledWith("/reservations/1/annulation");
+    expect(await screen.findByText("Votre réservation a bien été annulée.")).toHaveClass("success");
+    // La liste est rechargée après l'annulation (1er chargement + rechargement)
+    const appelsListe = apiClient.get.mock.calls.filter(([url]) => url === "/reservations/me");
+    expect(appelsListe).toHaveLength(2);
+  });
+
+  it("affiche l'erreur du serveur si l'annulation est refusée", async () => {
+    const user = userEvent.setup();
+    simulerApi();
+    apiClient.patch.mockRejectedValue({
+      response: { data: { error: "Cette réservation a déjà commencé ou est passée : elle ne peut plus être modifiée ni annulée." } },
+    });
+    afficher();
+
+    await user.click(await screen.findByRole("button", { name: /Annuler la réservation Salle Horizon/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("ne peut plus être modifiée ni annulée");
+  });
+
+  it("une réservation annulée n'a plus de bouton Modifier/Annuler et affiche le statut « Annulée »", async () => {
+    apiClient.get.mockImplementation((url) =>
+      url === "/salles/actives"
+        ? Promise.resolve({ data: sallesActives })
+        : Promise.resolve({ data: { aVenir: [{ ...aVenirNonPayee, statut: "ANNULEE", libelleStatut: "Annulée" }], passees: [] } })
+    );
+    afficher();
+
+    const ligne = (await screen.findByText("Salle Horizon")).closest("tr");
+    expect(within(ligne).getAllByText("Annulée").length).toBeGreaterThanOrEqual(1);
+    expect(within(ligne).queryByRole("button", { name: /Modifier/ })).not.toBeInTheDocument();
+    expect(within(ligne).queryByRole("button", { name: /Annuler/ })).not.toBeInTheDocument();
+  });
+
+  it("estModifiable : une réservation annulée n'est ni modifiable ni ré-annulable", () => {
+    expect(estModifiable({ ...aVenirNonPayee, date: "2030-01-16", statut: "ANNULEE" })).toBe(false);
   });
 
   it("affiche le type de salle de chaque réservation dans le tableau", async () => {
