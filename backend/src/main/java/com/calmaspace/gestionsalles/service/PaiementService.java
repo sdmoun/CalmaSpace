@@ -84,7 +84,15 @@ public class PaiementService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reçu introuvable"));
     }
 
+    /**
+     * US6.1 CA4 : le montant dû est celui figé sur la réservation (prixTotal) à sa création/
+     * modification, jamais recalculé avec le tarif courant. Repli sur l'ancien calcul pour les
+     * réservations antérieures à cette règle (sans prixTotal).
+     */
     private BigDecimal calculerMontant(Reservation reservation) {
+        if (reservation.getPrixTotal() != null) {
+            return reservation.getPrixTotal();
+        }
         long minutes = Duration.between(reservation.getHeureDebut(), reservation.getHeureFin()).toMinutes();
         if (minutes <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Durée de réservation invalide");

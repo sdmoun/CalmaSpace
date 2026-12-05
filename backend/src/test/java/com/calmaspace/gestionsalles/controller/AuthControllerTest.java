@@ -11,6 +11,7 @@ import com.calmaspace.gestionsalles.security.RestAuthenticationEntryPoint;
 import com.calmaspace.gestionsalles.security.UserDetailsServiceImpl;
 import com.calmaspace.gestionsalles.service.AgentService;
 import com.calmaspace.gestionsalles.service.ClientService;
+import com.calmaspace.gestionsalles.service.PaiementService;
 import com.calmaspace.gestionsalles.service.ReservationService;
 import com.calmaspace.gestionsalles.service.TarifService;
 import com.calmaspace.gestionsalles.service.SalleService;
@@ -82,6 +83,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private ReservationService reservationService;
+
+    @MockitoBean
+    private PaiementService paiementService;
 
     @Test
     void register_creeClientSansRenvoyerMotDePasse() throws Exception {

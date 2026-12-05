@@ -11,6 +11,9 @@ export default function TarifsPage() {
   const [savingType, setSavingType] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // { [typeSalle]: { tarifHoraire?: string, tarifJournalier?: string } } : erreurs affichées
+  // sous le champ concerné plutôt que dans le bandeau général (US6.1 CA2).
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     apiClient.get("/tarifs")
@@ -29,6 +32,7 @@ export default function TarifsPage() {
     setSavingType(tarif.typeSalle);
     setError("");
     setMessage("");
+    setFieldErrors((current) => ({ ...current, [tarif.typeSalle]: {} }));
     try {
       const { data } = await apiClient.put(`/tarifs/${tarif.typeSalle}`, {
         tarifHoraire: Number(tarif.tarifHoraire),
@@ -39,11 +43,12 @@ export default function TarifsPage() {
       )));
       setMessage(`Tarifs enregistrés pour ${data.libelleTypeSalle}.`);
     } catch (err) {
-      const fieldErrors = err.response?.data?.fields;
-      setError(
-        fieldErrors?.tarifHoraire || fieldErrors?.tarifJournalier ||
-        err.response?.data?.error || "Impossible d’enregistrer ces tarifs."
-      );
+      const errorsDesChamps = err.response?.data?.fields;
+      if (errorsDesChamps) {
+        setFieldErrors((current) => ({ ...current, [tarif.typeSalle]: errorsDesChamps }));
+      } else {
+        setError(err.response?.data?.error || "Impossible d’enregistrer ces tarifs.");
+      }
     } finally {
       setSavingType("");
     }
@@ -100,6 +105,9 @@ export default function TarifsPage() {
                             value={tarif.tarifHoraire}
                             onChange={(event) => handleRateChange(tarif.typeSalle, "tarifHoraire", event.target.value)}
                           />
+                          {fieldErrors[tarif.typeSalle]?.tarifHoraire && (
+                            <p className="error" role="alert">{fieldErrors[tarif.typeSalle].tarifHoraire}</p>
+                          )}
                         </>
                       ) : (
                         tarif.tarifHoraire
@@ -120,6 +128,9 @@ export default function TarifsPage() {
                             value={tarif.tarifJournalier}
                             onChange={(event) => handleRateChange(tarif.typeSalle, "tarifJournalier", event.target.value)}
                           />
+                          {fieldErrors[tarif.typeSalle]?.tarifJournalier && (
+                            <p className="error" role="alert">{fieldErrors[tarif.typeSalle].tarifJournalier}</p>
+                          )}
                         </>
                       ) : (
                         tarif.tarifJournalier

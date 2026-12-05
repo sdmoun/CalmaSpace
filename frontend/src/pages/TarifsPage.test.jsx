@@ -61,6 +61,34 @@ describe("TarifsPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Tarifs enregistrés pour Box individuel.");
   });
 
+  it("affiche l'erreur sous le champ concerné quand le serveur refuse un tarif (US6.1 CA2)", async () => {
+    const user = userEvent.setup();
+    apiClient.put.mockRejectedValue({
+      response: {
+        data: {
+          error: "Validation echouee",
+          fields: { tarifHoraire: "Le tarif horaire doit être strictement positif" },
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider><TarifsPage /></AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Box individuel")).toBeInTheDocument();
+
+    const hourlyInput = screen.getByRole("spinbutton", { name: "Tarif horaire - Box individuel" });
+    await user.clear(hourlyInput);
+    await user.type(hourlyInput, "0");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    const erreurChamp = await screen.findByText("Le tarif horaire doit être strictement positif");
+    expect(erreurChamp.closest("td")).toContainElement(hourlyInput);
+  });
+
   it("affiche les tarifs en lecture seule pour l'agent de paiement, sans bouton d'edition", async () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       token: "jwt-de-test",

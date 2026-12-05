@@ -8,6 +8,7 @@ import com.calmaspace.gestionsalles.dto.PlanningReservationResponse;
 import com.calmaspace.gestionsalles.dto.ReservationRequest;
 import com.calmaspace.gestionsalles.exception.CreneauIndisponibleException;
 import com.calmaspace.gestionsalles.exception.SalleIntrouvableException;
+import com.calmaspace.gestionsalles.exception.SalleSansTarifException;
 import com.calmaspace.gestionsalles.exception.TarifIntrouvableException;
 import com.calmaspace.gestionsalles.model.NatureReservation;
 import com.calmaspace.gestionsalles.model.Reservation;
@@ -210,6 +211,8 @@ public class ReservationService {
         // US5.4 : la salle doit être assez grande pour le groupe (contrôle côté serveur, pas seulement UI)
         reservationValidator.validerNombrePersonnes(nombrePersonnes, salle);
         verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, null);
+        // US6.1 CA3 : pas de réservation sans tarif configuré pour ce type de salle
+        TarifSalle tarif = trouverTarifPourReservation(salle);
 
         Reservation reservation = new Reservation(
                 salle,
@@ -222,6 +225,7 @@ public class ReservationService {
                 nature,
                 false
         );
+        appliquerTarifEnVigueur(reservation, tarif, heureDebut, heureFin);
         return toItemResponse(reservationRepository.save(reservation));
     }
 
@@ -240,6 +244,9 @@ public class ReservationService {
         reservationValidator.validerTypeSalle(nature, salle);
         reservationValidator.validerNombrePersonnes(nombrePersonnes, salle);
         verifierDisponibiliteCreneau(salle, date, heureDebut, heureFin, reservation.getId());
+        // US6.1 CA3/CA4 : une modification recalcule et re-copie le tarif en vigueur AU MOMENT
+        // de la modification (ce n'est pas la réservation d'origine qu'on protège ici, puisqu'elle change).
+        TarifSalle tarif = trouverTarifPourReservation(salle);
 
         reservation.setClient(client);
         reservation.setSalle(salle);
@@ -248,8 +255,29 @@ public class ReservationService {
         reservation.setHeureFin(heureFin);
         reservation.setNombrePersonnes(nombrePersonnes);
         reservation.setNature(nature);
+        appliquerTarifEnVigueur(reservation, tarif, heureDebut, heureFin);
 
         return toItemResponse(reservationRepository.save(reservation));
+    }
+
+    /**
+     * US6.1 CA3 : une salle dont le type n'a aucun tarif configuré ne peut pas être réservée.
+     */
+    private TarifSalle trouverTarifPourReservation(Salle salle) {
+        return tarifSalleRepository.findByTypeSalle(salle.getType())
+                .orElseThrow(() -> new SalleSansTarifException(
+                        "Cette salle ne peut pas être réservée : aucun tarif défini pour le type "
+                                + salle.getType().getLibelle() + "."));
+    }
+
+    /**
+     * US6.1 CA4 : copie les tarifs en vigueur et le prix calculé sur la réservation elle-même,
+     * pour qu'une modification ultérieure des tarifs ne change jamais son prix.
+     */
+    private void appliquerTarifEnVigueur(Reservation reservation, TarifSalle tarif, LocalTime heureDebut, LocalTime heureFin) {
+        reservation.setTarifHoraireApplique(tarif.getTarifHoraire());
+        reservation.setTarifJournalierApplique(tarif.getTarifJournalier());
+        reservation.setPrixTotal(CalculateurPrix.calculer(heureDebut, heureFin, tarif).prix());
     }
 
     /**
@@ -376,8 +404,16 @@ public class ReservationService {
         return EstimationPrixResponse.from(salle.getId(), salle.getType().getLibelle(), detail);
     }
 
-    /** Prix d'une réservation enregistrée : même règle que l'estimation (CalculateurPrix). */
+    /**
+     * Prix d'une réservation enregistrée : US6.1 CA4, on renvoie le prix figé à la création/
+     * modification (reservation.prixTotal) plutôt que de le recalculer avec le tarif actuel.
+     * Repli sur l'ancien calcul pour les réservations antérieures à cette règle (sans prixTotal,
+     * ex. données de démonstration créées directement en base).
+     */
     private BigDecimal calculerPrix(Reservation reservation) {
+        if (reservation.getPrixTotal() != null) {
+            return reservation.getPrixTotal();
+        }
         if (!reservation.getHeureFin().isAfter(reservation.getHeureDebut())) {
             return BigDecimal.ZERO;
         }

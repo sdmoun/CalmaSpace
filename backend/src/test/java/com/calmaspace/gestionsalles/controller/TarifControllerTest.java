@@ -153,4 +153,53 @@ class TarifControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.tarifHoraire").exists());
     }
+
+    // ---------- US6.1 CA2 : tarifs strictement positifs ----------
+
+    @Test
+    @WithMockUser(roles = "GERANT")
+    void modifierTarif_montantZeroEstRefuse() throws Exception {
+        mockMvc.perform(put("/api/tarifs/BOX_INDIVIDUEL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tarifHoraire":0,"tarifJournalier":60}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.tarifHoraire").exists());
+    }
+
+    @Test
+    @WithMockUser(roles = "GERANT")
+    void modifierTarif_tarifJournalierZeroEstRefuse() throws Exception {
+        mockMvc.perform(put("/api/tarifs/BOX_INDIVIDUEL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tarifHoraire":10,"tarifJournalier":0}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.tarifJournalier").exists());
+    }
+
+    @Test
+    @WithMockUser(roles = "GERANT")
+    void modifierTarif_champManquantEstRefuse() throws Exception {
+        mockMvc.perform(put("/api/tarifs/BOX_INDIVIDUEL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tarifHoraire":10}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.tarifJournalier").exists());
+    }
+
+    @Test
+    @WithMockUser(roles = "AGENT_SUIVI")
+    void modifierTarif_agentSuiviNePeutPasChangerLesPrix() throws Exception {
+        mockMvc.perform(put("/api/tarifs/BOX_INDIVIDUEL")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tarifHoraire":12,"tarifJournalier":60}
+                                """))
+                .andExpect(status().isForbidden());
+    }
 }
