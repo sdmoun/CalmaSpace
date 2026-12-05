@@ -31,6 +31,8 @@ function formatTarifApplique(tarifHoraireApplique, tarifJournalierApplique) {
  */
 export default function SuiviPage() {
   const [date, setDate] = useState(aujourdHui());
+  const [salleIdFiltre, setSalleIdFiltre] = useState("");
+  const [statutPaiement, setStatutPaiement] = useState("");
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -41,8 +43,13 @@ export default function SuiviPage() {
 
   // Les setState sont faits dans les callbacks de la promesse (pas directement dans l'effet)
   const chargerPlanning = useCallback(() => {
+    const params = { date };
+    if (salleIdFiltre) params.salleId = salleIdFiltre;
+    if (statutPaiement === "PAYEE") params.payee = true;
+    if (statutPaiement === "NON_PAYEE") params.payee = false;
+
     apiClient
-      .get("/suivi/reservations", { params: { date } })
+      .get("/suivi/reservations", { params })
       .then(({ data }) => {
         setReservations(Array.isArray(data) ? data : []);
         setError("");
@@ -52,7 +59,7 @@ export default function SuiviPage() {
         setError(err.response?.data?.error || "Impossible de charger le planning.");
       })
       .finally(() => setLoading(false));
-  }, [date]);
+  }, [date, salleIdFiltre, statutPaiement]);
 
   useEffect(() => {
     chargerPlanning();
@@ -112,12 +119,60 @@ export default function SuiviPage() {
             />
           </label>
 
+          <div className="agent-form-grid">
+            <label>
+              Filtrer par salle
+              <select
+                value={salleIdFiltre}
+                onChange={(event) => {
+                  setLoading(true);
+                  setSalleIdFiltre(event.target.value);
+                }}
+              >
+                <option value="">Toutes les salles</option>
+                {(salles || []).map((salle) => (
+                  <option key={salle.id} value={salle.id}>{salle.nom}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Filtrer par paiement
+              <select
+                value={statutPaiement}
+                onChange={(event) => {
+                  setLoading(true);
+                  setStatutPaiement(event.target.value);
+                }}
+              >
+                <option value="">Tous les statuts</option>
+                <option value="PAYEE">Payées</option>
+                <option value="NON_PAYEE">Non payées</option>
+              </select>
+            </label>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setLoading(true);
+              setSalleIdFiltre("");
+              setStatutPaiement("");
+            }}
+            disabled={!salleIdFiltre && !statutPaiement}
+          >
+            Réinitialiser les filtres
+          </button>
+
           {error && <p className="error" role="alert">{error}</p>}
 
           {loading ? (
             <p role="status">Chargement du planning...</p>
           ) : !error && reservations.length === 0 ? (
-            <p className="empty-state">Aucune réservation pour cette date.</p>
+            <p className="empty-state">
+              {salleIdFiltre || statutPaiement
+                ? "Aucune réservation ne correspond aux filtres sélectionnés."
+                : "Aucune réservation pour cette date."}
+            </p>
           ) : !error && (
             <div className="table-wrapper">
               <table className="salles-table">

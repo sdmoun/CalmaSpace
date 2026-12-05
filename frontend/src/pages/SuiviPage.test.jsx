@@ -80,6 +80,46 @@ describe("SuiviPage — planning du jour (US5.4 CA4)", () => {
     );
   });
 
+  it("combine les filtres puis les réinitialise pour recharger le planning complet", async () => {
+    const user = userEvent.setup();
+    const reservation = {
+      id: 1, salleId: 4, salleNom: "Salle Horizon", salleCapacite: 8,
+      heureDebut: "09:00:00", heureFin: "11:00:00", libelleNature: "Réunion",
+      nombrePersonnes: 2, client: "Eya Chokri", payee: true,
+    };
+    apiClient.get.mockImplementation((url) => url === "/salles/actives"
+      ? Promise.resolve({ data: [{ id: 4, nom: "Salle Horizon", type: "Salle de réunion", capacite: 8 }] })
+      : Promise.resolve({ data: [reservation] }));
+
+    afficherPage();
+    const salle = await screen.findByLabelText("Filtrer par salle");
+    await user.selectOptions(salle, "4");
+    await user.selectOptions(screen.getByLabelText("Filtrer par paiement"), "PAYEE");
+
+    expect(apiClient.get).toHaveBeenLastCalledWith("/suivi/reservations", {
+      params: expect.objectContaining({ salleId: "4", payee: true }),
+    });
+
+    await user.click(screen.getByRole("button", { name: "Réinitialiser les filtres" }));
+    expect(apiClient.get).toHaveBeenLastCalledWith("/suivi/reservations", {
+      params: { date: expect.any(String) },
+    });
+    expect(screen.getByLabelText("Filtrer par salle")).toHaveValue("");
+    expect(screen.getByLabelText("Filtrer par paiement")).toHaveValue("");
+  });
+
+  it("indique quand aucun planning ne correspond aux filtres", async () => {
+    const user = userEvent.setup();
+    apiClient.get.mockImplementation((url) => url === "/salles/actives"
+      ? Promise.resolve({ data: [{ id: 4, nom: "Salle Horizon", type: "Salle de réunion", capacite: 8 }] })
+      : Promise.resolve({ data: [] }));
+
+    afficherPage();
+    await user.selectOptions(await screen.findByLabelText("Filtrer par paiement"), "NON_PAYEE");
+
+    expect(await screen.findByText("Aucune réservation ne correspond aux filtres sélectionnés.")).toBeInTheDocument();
+  });
+
   it("affiche un message si le planning ne peut pas être chargé", async () => {
     apiClient.get.mockRejectedValue({ response: { data: { error: "Accès refusé" } } });
 

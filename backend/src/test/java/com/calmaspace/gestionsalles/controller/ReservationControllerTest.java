@@ -257,6 +257,54 @@ class ReservationControllerTest {
     }
 
     @Test
+    void suiviReservations_combineFiltresSalleEtPaiementEtPeutLesReinitialiser() throws Exception {
+        LocalDate date = LocalDate.now().plusDays(3);
+        reservationRepository.save(new Reservation(
+                salleA, clientA, date, LocalTime.of(9, 0), LocalTime.of(10, 0),
+                2, StatutReservation.CONFIRMEE));
+        reservationRepository.save(new Reservation(
+                salleB, clientA, date, LocalTime.of(10, 0), LocalTime.of(11, 0),
+                1, StatutReservation.CONFIRMEE));
+        reservationRepository.save(new Reservation(
+                salleA, clientB, date, LocalTime.of(11, 0), LocalTime.of(12, 0),
+                2, StatutReservation.CONFIRMEE, NatureReservation.REUNION, true));
+
+        mockMvc.perform(get("/api/suivi/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                        .param("date", date.toString())
+                        .param("salleId", salleA.getId().toString())
+                        .param("payee", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].salleId").value(salleA.getId()))
+                .andExpect(jsonPath("$[0].payee").value(false));
+
+        mockMvc.perform(get("/api/suivi/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                        .param("date", date.toString())
+                        .param("salleId", salleA.getId().toString())
+                        .param("payee", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].payee").value(true));
+
+        mockMvc.perform(get("/api/suivi/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                        .param("date", date.toString())
+                        .param("salleId", salleB.getId().toString())
+                        .param("payee", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+
+        // Réinitialiser les filtres renvoie toutes les réservations non annulées de la date.
+        mockMvc.perform(get("/api/suivi/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                        .param("date", date.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)));
+    }
+
+    @Test
     void creerReservationClient_refuseSansNature() throws Exception {
         String dateFuture = LocalDate.now().plusDays(5).toString();
         String bodySansNature = """

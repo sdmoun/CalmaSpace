@@ -285,8 +285,8 @@ public class ReservationService {
      * annulées du jour, triées par salle puis par heure de début, avec le nombre de participants.
      */
     @Transactional(readOnly = true)
-    public List<PlanningReservationResponse> getPlanning(LocalDate date) {
-        return reservationRepository.findPlanningDuJour(date).stream()
+    public List<PlanningReservationResponse> getPlanning(LocalDate date, Long salleId, Boolean payee) {
+        return reservationRepository.findPlanningDuJour(date, salleId, payee).stream()
                 .map(this::toPlanningResponse)
                 .toList();
     }
