@@ -1,5 +1,6 @@
 package com.calmaspace.gestionsalles.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
@@ -24,6 +25,10 @@ public record PlanningReservationResponse(
         String clientEmail,
         String typeSalle,
         // Une réservation payée n'est plus modifiable : le planning masque alors le bouton « Modifier »
-        boolean payee
+        boolean payee,
+        /** US6.1 CA4 : tarifs figés à la création/modification ; null pour les réservations
+         *  antérieures à cette règle (aucun recalcul rétroactif). */
+        BigDecimal tarifHoraireApplique,
+        BigDecimal tarifJournalierApplique
 ) {
 }

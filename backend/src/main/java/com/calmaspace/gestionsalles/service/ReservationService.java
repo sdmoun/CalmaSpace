@@ -312,7 +312,9 @@ public class ReservationService {
                 nomClient.isEmpty() ? client.getEmail() : nomClient,
                 client.getEmail(),
                 reservation.getSalle().getType().getLibelle(),
-                reservation.isPayee()
+                reservation.isPayee(),
+                reservation.getTarifHoraireApplique(),
+                reservation.getTarifJournalierApplique()
         );
     }
 
@@ -438,7 +440,9 @@ public class ReservationService {
                 nature.getLibelle(),
                 reservation.getNombrePersonnes(),
                 reservation.isPayee(),
-                calculerPrix(reservation)
+                calculerPrix(reservation),
+                reservation.getTarifHoraireApplique(),
+                reservation.getTarifJournalierApplique()
         );
     }
 }

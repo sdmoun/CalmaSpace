@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import apiClient from "../api/client";
 import Navbar from "../components/Navbar";
-import ReservationForm from "../components/ReservationForm";
+import ReservationForm, { formatMontant } from "../components/ReservationForm";
 import { estModifiable } from "../utils/reservations";
 
 // Date du jour au format AAAA-MM-JJ (fuseau local, pas UTC) pour le champ <input type="date">
@@ -15,6 +15,13 @@ function aujourdHui() {
 function formatTime(timeStr) {
   if (!timeStr) return "-";
   return timeStr.slice(0, 5);
+}
+
+// US6.1 CA4 : tarif figé à la création/modification, ex. « 10 DT/h – 60 DT/jour ».
+// Null pour les réservations antérieures à cette règle (jamais recalculé).
+function formatTarifApplique(tarifHoraireApplique, tarifJournalierApplique) {
+  if (tarifHoraireApplique == null || tarifJournalierApplique == null) return "-";
+  return `${formatMontant(tarifHoraireApplique)}/h – ${formatMontant(tarifJournalierApplique)}/jour`;
 }
 
 /**
@@ -121,6 +128,7 @@ export default function SuiviPage() {
                     <th>Nature</th>
                     <th>Client</th>
                     <th>Participants</th>
+                    <th>Tarif appliqué</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -135,6 +143,7 @@ export default function SuiviPage() {
                         {r.nombrePersonnes}
                         {r.salleCapacite ? ` / ${r.salleCapacite}` : ""}
                       </td>
+                      <td>{formatTarifApplique(r.tarifHoraireApplique, r.tarifJournalierApplique)}</td>
                       <td>
                         {/* Ni payée, ni commencée/passée : sinon le serveur refuserait la modification */}
                         {estModifiable(r) ? (

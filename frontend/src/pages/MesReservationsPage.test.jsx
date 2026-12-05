@@ -84,6 +84,70 @@ describe("MesReservationsPage", () => {
     expect(screen.getByText("Payée")).toBeInTheDocument();
   });
 
+  // ---------- US6.1 CA4 : le tarif figé à la création est affiché, pas recalculé ----------
+
+  it("affiche le tarif appliqué à la création d'une réservation", async () => {
+    apiClient.get.mockResolvedValue({
+      data: {
+        aVenir: [
+          {
+            id: 1,
+            salleId: 4,
+            salleNom: "Salle Horizon",
+            date: "2026-12-10",
+            heureDebut: "14:00:00",
+            heureFin: "16:00:00",
+            nature: "REUNION",
+            libelleNature: "Réunion",
+            nombrePersonnes: 7,
+            payee: false,
+            tarifHoraireApplique: 10,
+            tarifJournalierApplique: 60,
+          },
+        ],
+        passees: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MesReservationsPage />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    const ligne = (await screen.findByText("Salle Horizon")).closest("tr");
+    expect(within(ligne).getByText("10 DT/h – 60 DT/jour")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tarif appliqué" })).toBeInTheDocument();
+  });
+
+  it("affiche un tiret quand la réservation n'a pas de tarif figé (données antérieures à US6.1)", async () => {
+    apiClient.get.mockResolvedValue({
+      data: {
+        aVenir: [
+          {
+            id: 1, salleId: 4, salleNom: "Salle Horizon", typeSalle: "Salle de réunion", date: "2026-12-10",
+            heureDebut: "14:00:00", heureFin: "16:00:00", nature: "REUNION",
+            libelleNature: "Réunion", nombrePersonnes: 7, payee: false,
+          },
+        ],
+        passees: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MesReservationsPage />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    const ligne = (await screen.findByText("Salle Horizon")).closest("tr");
+    expect(within(ligne).getByRole("cell", { name: "-" })).toBeInTheDocument();
+  });
+
   it("affiche un message clair quand le client n'a aucune réservation", async () => {
     apiClient.get.mockResolvedValue({ data: { aVenir: [], passees: [] } });
 
