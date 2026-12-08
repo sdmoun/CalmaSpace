@@ -100,7 +100,14 @@ export default function SuiviPage() {
       <Navbar />
       <main className="page page-full">
         <h1>Suivi des réservations</h1>
-        {erreurSalles && <p className="error" role="alert">{erreurSalles}</p>}
+        {/* Après une saisie réussie, on recharge le planning pour voir la nouvelle réservation */}
+        {erreurSalles ? (
+          <p className="error" role="alert">{erreurSalles}</p>
+        ) : !salles ? (
+          <p>Chargement des salles...</p>
+        ) : (
+          <ReservationForm isAgentMode salles={salles} onSuccess={chargerPlanning} />
+        )}
 
         {enModification && (
           <section style={{ marginTop: "1.5rem" }}>

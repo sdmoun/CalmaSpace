@@ -164,6 +164,35 @@ describe("SuiviPage — planning du jour (US5.4 CA4)", () => {
 
     expect(await screen.findByText("Accès refusé")).toBeInTheDocument();
   });
+
+  it("garde le message de succès en vert après une saisie, même quand le planning se recharge", async () => {
+    const user = userEvent.setup();
+    apiClient.get.mockImplementation((url) =>
+      url === "/salles/actives"
+        ? Promise.resolve({ data: [{ id: 4, nom: "Salle Horizon", type: "Salle de réunion", capacite: 8 }] })
+        : Promise.resolve({ data: [] })
+    );
+    apiClient.post.mockResolvedValue({
+      data: {
+        id: 9, salleId: 4, salleNom: "Salle Horizon", date: "2026-12-20",
+        heureDebut: "09:00:00", heureFin: "11:00:00", nombrePersonnes: 2,
+        nature: "REUNION", libelleNature: "Réunion", payee: false, prix: 50,
+      },
+    });
+    afficherPage();
+
+    await user.type(await screen.findByLabelText("Email du client"), "client@calmaspace.com");
+    await user.selectOptions(screen.getByLabelText("Salle"), "4");
+    await user.type(screen.getByLabelText("Date"), "2026-12-20");
+    await user.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    const message = await screen.findByText(
+      "La réservation a bien été enregistrée pour client@calmaspace.com."
+    );
+    expect(message).toHaveClass("success");
+    expect(apiClient.get.mock.calls.filter(([url]) => url === "/suivi/reservations")).toHaveLength(2);
+    expect(message).toBeInTheDocument();
+  });
 });
 
 // ---------- US5.10 (GDS-449) : l'agent modifie une réservation depuis le planning ----------
@@ -274,5 +303,56 @@ describe("SuiviPage — modification d'une réservation par l'agent (US5.10)", (
     await user.click(formulaire.getByRole("button", { name: "Annuler" }));
 
     expect(screen.queryByRole("heading", { name: "Modifier la réservation" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SuiviPage — saisie d'une réservation par l'agent", () => {
+  beforeEach(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      token: "jwt-suivi-test", role: "AGENT_SUIVI", nom: "Suivi", prenom: "Lea", email: "suivi@calmaspace.com",
+    }));
+    vi.clearAllMocks();
+    apiClient.get.mockImplementation((url) =>
+      url === "/salles/actives"
+        ? Promise.resolve({ data: [
+          { id: 4, nom: "Salle Horizon", type: "Salle de réunion", capacite: 8 },
+          { id: 6, nom: "Box Alpha", type: "Box individuel", capacite: 1 },
+        ] })
+        : Promise.resolve({ data: [] })
+    );
+  });
+
+  it("propose la salle par son nom et son type, pas par son identifiant", async () => {
+    afficherPage();
+
+    const choixSalle = await screen.findByLabelText("Salle");
+    expect(screen.queryByLabelText("Identifiant de la salle")).not.toBeInTheDocument();
+    const options = within(choixSalle).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual([
+      "-- Choisir une salle --",
+      "Salle Horizon (Salle de réunion, 8 pers.)",
+      "Box Alpha (Box individuel, 1 pers.)",
+    ]);
+
+    await userEvent.setup().selectOptions(choixSalle, "6");
+    const natures = within(screen.getByLabelText("Nature de la réservation"))
+      .getAllByRole("option").map((o) => o.textContent);
+    expect(natures).toEqual(["Révision personnelle", "Tâche personnelle"]);
+  });
+
+  it("email inconnu : affiche l'erreur dans le formulaire sans quitter la page", async () => {
+    const user = userEvent.setup();
+    apiClient.post.mockRejectedValue({
+      response: { status: 400, data: { error: "Aucun client ne correspond à l'email « x@y.com ». Vérifiez l'adresse saisie." } },
+    });
+    afficherPage();
+
+    await user.type(await screen.findByLabelText("Email du client"), "x@y.com");
+    await user.selectOptions(screen.getByLabelText("Salle"), "4");
+    await user.type(screen.getByLabelText("Date"), "2030-01-15");
+    await user.click(screen.getByRole("button", { name: "Confirmer la réservation" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Aucun client ne correspond");
+    expect(screen.getByRole("heading", { name: "Saisir une réservation" })).toBeInTheDocument();
   });
 });
