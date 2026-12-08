@@ -50,11 +50,11 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             SELECT r FROM Reservation r
             JOIN FETCH r.salle s
             JOIN FETCH r.client
-            WHERE r.date = :date
+            WHERE (:date IS NULL OR r.date = :date)
               AND r.statut <> com.calmaspace.gestionsalles.model.StatutReservation.ANNULEE
               AND (:salleId IS NULL OR s.id = :salleId)
               AND (:payee IS NULL OR r.payee = :payee)
-            ORDER BY s.nom, r.heureDebut
+            ORDER BY r.date DESC, s.nom, r.heureDebut
             """)
     List<Reservation> findPlanningDuJour(
             @Param("date") LocalDate date,

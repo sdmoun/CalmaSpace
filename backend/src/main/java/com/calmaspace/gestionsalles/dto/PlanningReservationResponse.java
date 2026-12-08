@@ -29,6 +29,8 @@ public record PlanningReservationResponse(
         /** US6.1 CA4 : tarifs figés à la création/modification ; null pour les réservations
          *  antérieures à cette règle (aucun recalcul rétroactif). */
         BigDecimal tarifHoraireApplique,
-        BigDecimal tarifJournalierApplique
+        BigDecimal tarifJournalierApplique,
+        String statut,
+        String libelleStatut
 ) {
 }

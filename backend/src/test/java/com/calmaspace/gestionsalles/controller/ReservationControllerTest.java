@@ -303,6 +303,13 @@ class ReservationControllerTest {
                         .param("date", date.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(3)));
+
+        // toutes=true renvoie les réservations de tous les clients quelle que soit la date
+        mockMvc.perform(get("/api/suivi/reservations")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi))
+                        .param("toutes", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(org.hamcrest.Matchers.greaterThanOrEqualTo(3))));
     }
 
     @Test
@@ -1023,6 +1030,12 @@ class ReservationControllerTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         Integer reservationId = JsonPath.read(creation, "$.id");
+
+        // L'agent de suivi (ou le gérant) confirme la réservation avant qu'elle soit payable
+        mockMvc.perform(patch("/api/suivi/reservations/" + reservationId + "/confirmer")
+                        .header("Authorization", "Bearer " + tokenPour(agentSuivi)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.statut").value("CONFIRMEE"));
 
         String aPayer = mockMvc.perform(get("/api/paiements/a-effectuer")
                         .header("Authorization", "Bearer " + tokenPour(gerant)))

@@ -107,7 +107,8 @@ public class ReservationService {
                 request.heureDebut(),
                 request.heureFin(),
                 request.nombrePersonnes(),
-                request.nature()
+                request.nature(),
+                StatutReservation.EN_ATTENTE
         );
     }
 
@@ -213,7 +214,8 @@ public class ReservationService {
                 request.heureDebut(),
                 request.heureFin(),
                 request.nombrePersonnes(),
-                request.nature()
+                request.nature(),
+                StatutReservation.CONFIRMEE
         );
     }
 
@@ -248,7 +250,8 @@ public class ReservationService {
             LocalTime heureDebut,
             LocalTime heureFin,
             int nombrePersonnes,
-            NatureReservation nature
+            NatureReservation nature,
+            StatutReservation statut
     ) {
         reservationValidator.validerCreneau(heureDebut, heureFin);
         Salle salle = trouverSalleActive(salleId);
@@ -267,7 +270,7 @@ public class ReservationService {
                 heureDebut,
                 heureFin,
                 nombrePersonnes,
-                StatutReservation.CONFIRMEE,
+                statut,
                 nature,
                 false
         );
@@ -337,10 +340,26 @@ public class ReservationService {
                 .toList();
     }
 
+    /**
+     * Confirme une réservation en attente (action de l'agent de suivi ou du gérant).
+     */
+    @Transactional
+    public PlanningReservationResponse confirmerReservation(Long reservationId) {
+        Reservation reservation = trouverReservation(reservationId);
+        if (reservation.getStatut() == StatutReservation.ANNULEE) {
+            throw new IllegalArgumentException("Une réservation annulée ne peut pas être confirmée.");
+        }
+        reservation.setStatut(StatutReservation.CONFIRMEE);
+        return toPlanningResponse(reservationRepository.save(reservation));
+    }
+
     private PlanningReservationResponse toPlanningResponse(Reservation reservation) {
         NatureReservation nature = reservation.getNature() != null
                 ? reservation.getNature()
                 : NatureReservation.REVISION_PERSONNELLE;
+        StatutReservation statut = reservation.getStatut() != null
+                ? reservation.getStatut()
+                : StatutReservation.CONFIRMEE;
         User client = reservation.getClient();
         String nomClient = ((client.getPrenom() != null ? client.getPrenom() : "") + " "
                 + (client.getNom() != null ? client.getNom() : "")).trim();
@@ -360,8 +379,18 @@ public class ReservationService {
                 reservation.getSalle().getType().getLibelle(),
                 reservation.isPayee(),
                 reservation.getTarifHoraireApplique(),
-                reservation.getTarifJournalierApplique()
+                reservation.getTarifJournalierApplique(),
+                statut.name(),
+                libelleStatutPlanning(statut)
         );
+    }
+
+    private String libelleStatutPlanning(StatutReservation statut) {
+        return switch (statut) {
+            case EN_ATTENTE -> "En attente";
+            case CONFIRMEE -> "Confirmée";
+            case ANNULEE -> "Annulée";
+        };
     }
 
     /**

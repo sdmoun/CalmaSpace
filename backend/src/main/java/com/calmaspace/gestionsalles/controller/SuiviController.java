@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -33,17 +34,24 @@ public class SuiviController {
     private final ReservationService reservationService;
 
     /**
-     * Planning d'une journée (aujourd'hui par défaut), ex. GET /api/suivi/reservations?date=2026-12-15.
+     * Planning d'une journée (aujourd'hui par défaut) ou toutes les réservations si toutes=true.
      */
     @GetMapping("/reservations")
     @PreAuthorize("hasAnyRole('AGENT_SUIVI', 'GERANT')")
     public ResponseEntity<List<PlanningReservationResponse>> suiviReservations(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(required = false) Long salleId,
-            @RequestParam(required = false) Boolean payee
+            @RequestParam(required = false) Boolean payee,
+            @RequestParam(defaultValue = "false") boolean toutes
     ) {
-        LocalDate jour = date != null ? date : LocalDate.now();
+        LocalDate jour = toutes ? date : (date != null ? date : LocalDate.now());
         return ResponseEntity.ok(reservationService.getPlanning(jour, salleId, payee));
+    }
+
+    @PatchMapping("/reservations/{id}/confirmer")
+    @PreAuthorize("hasAnyRole('AGENT_SUIVI', 'GERANT')")
+    public ResponseEntity<PlanningReservationResponse> confirmerReservation(@PathVariable Long id) {
+        return ResponseEntity.ok(reservationService.confirmerReservation(id));
     }
 
     @PostMapping("/reservations")
